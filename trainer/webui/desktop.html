@@ -1,0 +1,276 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GD RL Bot — Kontrol Paneli</title>
+<style>
+:root {
+  --bg: #0d1016; --panel: #151a23; --panel2: #1b2130; --line: #262e3f; --grid: #222a3a;
+  --text: #e6ebf5; --muted: #8590a6; --accent: #8bf44a; --accent2: #3cc7ff; --danger: #ff5a6e; --warn: #ffb547;
+  --radius: 10px;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
+  font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+body.offline header .conn { background: var(--danger); }
+header { height: 56px; display: flex; align-items: center; gap: 18px; padding: 0 18px;
+  border-bottom: 1px solid var(--line); background: var(--panel); }
+.logo { font-weight: 800; letter-spacing: .3px; display: flex; align-items: center; gap: 10px; }
+.logo .cube { width: 22px; height: 22px; border-radius: 4px; background: linear-gradient(135deg, var(--accent), var(--accent2));
+  box-shadow: 0 0 14px rgba(139,244,74,.35); }
+.conn { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
+.seg { display: flex; background: var(--bg); border: 1px solid var(--line); border-radius: 9px; padding: 3px; }
+.seg button { border: 0; background: transparent; color: var(--muted); padding: 7px 14px; border-radius: 7px;
+  font: inherit; font-weight: 600; cursor: pointer; }
+.seg button.on[data-m=train] { background: var(--accent); color: #0b1a03; }
+.seg button.on[data-m=eval] { background: var(--accent2); color: #03141d; }
+.seg button.on[data-m=pause] { background: var(--warn); color: #241600; }
+.seg kbd { opacity: .55; font-size: 11px; margin-left: 6px; }
+.meta { color: var(--muted); font-size: 13px; display: flex; gap: 16px; margin-left: auto; }
+.meta b { color: var(--text); font-weight: 600; }
+.restart-banner { display: none; background: rgba(255,181,71,.12); color: var(--warn); border: 1px solid rgba(255,181,71,.35);
+  padding: 4px 10px; border-radius: 8px; font-size: 12px; }
+.restart-banner.show { display: inline-block; }
+
+main { display: grid; grid-template-columns: 360px minmax(0, 1fr) 340px; height: calc(100% - 56px); }
+aside, section.center { overflow-y: auto; padding: 16px; }
+aside.left { border-right: 1px solid var(--line); }
+aside.right { border-left: 1px solid var(--line); display: flex; flex-direction: column; gap: 16px; }
+h3 { margin: 0 0 10px; font-size: 12px; text-transform: uppercase; letter-spacing: 1.2px; color: var(--muted); font-weight: 700; }
+
+.kpis { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; margin-bottom: 14px; }
+.kpi { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 10px 12px; }
+.kpi span { color: var(--muted); font-size: 12px; }
+.kpi b { display: block; font: 700 22px/1.2 ui-monospace, SFMono-Regular, Menlo, monospace; margin-top: 2px; }
+.kpi.hl b { color: var(--accent); }
+.charts { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 14px; }
+.card.wide { grid-column: 1 / -1; }
+.card h4 { margin: 0 0 8px; font-size: 13px; display: flex; justify-content: space-between; color: var(--text); }
+.card h4 small { color: var(--muted); font-weight: 400; }
+canvas { width: 100%; height: 180px; display: block; }
+canvas.tall { height: 130px; }
+.legend { display: flex; gap: 14px; font-size: 12px; color: var(--muted); }
+.legend i { display: inline-block; width: 10px; height: 3px; border-radius: 2px; margin-right: 5px; vertical-align: middle; }
+.viewrow { display: grid; grid-template-columns: minmax(0, 1.4fr) 1fr; gap: 16px; align-items: center; }
+#c-view { height: 230px; }
+.vinfo { font: 13px ui-monospace, Menlo, monospace; color: var(--muted); line-height: 1.8; }
+.vinfo b { color: var(--text); font-size: 15px; } .vinfo b.bas { color: var(--accent); }
+.pbar { display: inline-block; width: 90px; height: 8px; background: var(--bg); border-radius: 4px; vertical-align: middle; overflow: hidden; }
+.pbar i { display: block; height: 100%; background: var(--accent); }
+.vlegend { flex-wrap: wrap; margin-top: 10px; }
+.legend i { height: 10px !important; width: 10px !important; border-radius: 3px !important; }
+.minis { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.minis canvas { height: 110px; }
+.minis div > span { font-size: 12px; color: var(--muted); }
+
+/* ayarlar */
+.group { border: 1px solid var(--line); border-radius: var(--radius); margin-bottom: 10px; background: var(--panel); }
+.group summary { padding: 10px 12px; cursor: pointer; font-weight: 700; display: flex; justify-content: space-between; list-style: none; }
+.group summary::-webkit-details-marker { display: none; }
+.group summary .count { color: var(--muted); font-weight: 400; font-size: 12px; }
+.group[open] summary { border-bottom: 1px solid var(--line); }
+.gbody { padding: 6px 12px 10px; }
+.field { padding: 8px 0; border-bottom: 1px dashed var(--line); }
+.field:last-child { border-bottom: 0; }
+.field label { display: flex; justify-content: space-between; align-items: center; font-size: 13px; margin-bottom: 4px; }
+.tag { font-size: 10px; color: var(--warn); border: 1px solid rgba(255,181,71,.4); border-radius: 5px; padding: 0 5px; }
+.help { color: var(--muted); font-size: 11.5px; margin-top: 3px; }
+.numctl { display: flex; gap: 10px; align-items: center; }
+.numctl input[type=range] { flex: 1; accent-color: var(--accent); }
+.numwrap input { width: 92px; }
+input[type=number], select, input[type=text] { background: var(--bg); color: var(--text); border: 1px solid var(--line);
+  border-radius: 7px; padding: 5px 8px; font: 13px ui-monospace, SFMono-Regular, Menlo, monospace; }
+select { width: 100%; }
+input.switch { appearance: none; width: 38px; height: 22px; border-radius: 11px; background: var(--line); position: relative; cursor: pointer; }
+input.switch::after { content: ""; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%;
+  background: var(--text); transition: left .15s; }
+input.switch:checked { background: var(--accent); }
+input.switch:checked::after { left: 19px; background: #0b1a03; }
+.btn { background: var(--panel2); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 7px 12px;
+  font: inherit; font-weight: 600; cursor: pointer; }
+.btn:hover { border-color: var(--accent); }
+.btn.primary { background: var(--accent); color: #0b1a03; border-color: transparent; }
+.btn.danger:hover { border-color: var(--danger); color: var(--danger); }
+.btn.ghost { background: transparent; }
+.btn.small { padding: 4px 10px; font-size: 12px; }
+
+/* sağ kolon */
+.env { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 10px 12px; margin-bottom: 8px; }
+.env-head { display: flex; align-items: center; gap: 8px; }
+.env-head .pill { margin-left: auto; }
+.env-level { color: var(--muted); font-size: 12px; margin: 2px 0 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pill { font-size: 11px; padding: 2px 8px; border-radius: 20px; font-weight: 700; }
+.pill.ok { background: rgba(139,244,74,.15); color: var(--accent); }
+.pill.info { background: rgba(60,199,255,.15); color: var(--accent2); }
+.pill.warn { background: rgba(255,181,71,.15); color: var(--warn); }
+.bar { height: 8px; background: var(--bg); border-radius: 4px; position: relative; overflow: hidden; }
+.bar i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 4px; }
+.bar .best { background: rgba(139,244,74,.25); }
+.bar .cur { background: var(--accent); }
+.env-stats { display: flex; flex-wrap: wrap; gap: 4px 12px; font: 12px ui-monospace, Menlo, monospace; color: var(--muted); margin-top: 6px; }
+.env-perf { display: flex; flex-wrap: wrap; gap: 3px 10px; font: 12px ui-monospace, Menlo, monospace; color: var(--muted); margin-top: 6px; padding-top: 6px; border-top: 1px dashed var(--line); }
+.env-perf .good { color: var(--accent); } .env-perf .mid { color: var(--warn); } .env-perf .bad { color: var(--danger); }
+.env-perf .tune { flex-basis: 100%; font-family: system-ui; font-size: 12px; }
+.empty { color: var(--muted); font-size: 13px; padding: 10px; border: 1px dashed var(--line); border-radius: var(--radius); }
+.model { display: flex; justify-content: space-between; align-items: center; padding: 7px 0; border-bottom: 1px solid var(--line); }
+.model small { color: var(--muted); }
+.saverow { display: flex; gap: 8px; margin-bottom: 8px; }
+.saverow input { flex: 1; }
+#log { flex: 1; min-height: 160px; background: #0a0d12; border: 1px solid var(--line); border-radius: var(--radius); padding: 10px;
+  font: 11.5px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; color: #b9c3d6; overflow-y: auto; white-space: pre-wrap; margin: 0; }
+#toast { position: fixed; bottom: 22px; left: 50%; transform: translate(-50%, 30px); opacity: 0; transition: .2s;
+  background: var(--panel2); border: 1px solid var(--accent); padding: 9px 16px; border-radius: 9px; pointer-events: none; }
+#toast.show { opacity: 1; transform: translate(-50%, 0); }
+#toast.bad { border-color: var(--danger); }
+.hint { color: var(--muted); font-size: 12px; }
+@media (max-width: 1250px) { main { grid-template-columns: 320px minmax(0, 1fr); } aside.right { grid-column: 1 / -1; border-left: 0; } .kpis { grid-template-columns: repeat(3, 1fr); } }
+</style>
+</head>
+<body>
+<header>
+  <div class="logo"><div class="cube"></div>GD RL Bot <span class="conn" title="Trainer bağlantısı"></span></div>
+  <div class="seg" id="modes">
+    <button data-m="train" onclick="setMode('train')">Eğitim<kbd>T</kbd></button>
+    <button data-m="eval" onclick="setMode('eval')">Değerlendirme<kbd>E</kbd></button>
+    <button data-m="pause" onclick="setMode('pause')">Duraklat<kbd>P</kbd></button>
+  </div>
+  <span class="restart-banner" id="restart">Bazı ayarlar "Yeni model" ile geçerli olacak</span>
+  <div class="meta">
+    <span>Algoritma <b id="m-algo">–</b></span>
+    <span>Model <b id="m-model">–</b></span>
+    <span>Cihaz <b id="m-dev">–</b></span>
+    <span>Süre <b id="m-up">–</b></span>
+  </div>
+</header>
+<main>
+  <aside class="left">
+    <h3>Eğitim ayarları</h3>
+    <div id="settings"></div>
+  </aside>
+
+  <section class="center">
+    <div class="kpis">
+      <div class="kpi"><span>Toplam adım</span><b id="k-steps">–</b></div>
+      <div class="kpi"><span>Bölüm (deneme)</span><b id="k-eps">–</b></div>
+      <div class="kpi"><span>Adım / saniye</span><b id="k-sps">–</b></div>
+      <div class="kpi"><span>Son 50 ort. ilerleme</span><b id="k-avg">–</b></div>
+      <div class="kpi hl"><span>Rekor</span><b id="k-best">–</b></div>
+      <div class="kpi"><span id="k-upd-l">Güncelleme</span><b id="k-upd">–</b></div>
+    </div>
+    <div class="charts">
+      <div class="card wide">
+        <h4>Canlı görüntü — botun gördüğü <span style="display:flex;gap:10px;align-items:center"><select id="v-env" style="width:auto;display:none"></select></span></h4>
+        <div class="viewrow">
+          <canvas id="c-view"></canvas>
+          <div><div class="vinfo" id="v-info">–</div><div class="legend vlegend" id="v-legend"></div></div>
+        </div>
+      </div>
+      <div class="card wide">
+        <h4>Bölüm sonu ilerleme (%) <span class="legend"><span><i style="background:var(--accent)"></i>ortalama (20)</span><span><i style="background:var(--accent2)"></i>tek bölüm</span></span></h4>
+        <canvas id="c-pct"></canvas>
+      </div>
+      <div class="card wide">
+        <h4>Ölüm haritası <small id="lvl-name">–</small></h4>
+        <canvas id="c-deaths" class="tall"></canvas>
+      </div>
+      <div class="card">
+        <h4>Bölüm getirisi (ödül toplamı) <small>ortalama 20</small></h4>
+        <canvas id="c-ret"></canvas>
+      </div>
+      <div class="card">
+        <h4>Öğrenme metrikleri <small id="upd-algo"></small></h4>
+        <div class="minis" id="minis"></div>
+      </div>
+    </div>
+    <p class="hint">Kısayollar: <b>T</b> eğitim · <b>E</b> değerlendirme · <b>P</b> duraklat · <b>Ctrl+S</b> modeli kaydet</p>
+  </section>
+
+  <aside class="right">
+    <div>
+      <h3>Bağlı oyunlar</h3>
+      <div id="envs"></div>
+    </div>
+    <div>
+      <h3>Model</h3>
+      <div class="saverow">
+        <input type="text" id="save-name" placeholder="model adı" value="model">
+        <button class="btn primary" onclick="saveModel(document.getElementById('save-name').value)">Kaydet</button>
+      </div>
+      <button class="btn danger small" onclick="newModel()">Yeni model oluştur</button>
+      <div id="models" style="margin-top:8px"></div>
+    </div>
+    <h3 style="margin-bottom:-8px">Log</h3>
+    <pre id="log"></pre>
+  </aside>
+</main>
+<script src="/static/common.js"></script>
+<script>
+const $ = (id) => document.getElementById(id);
+const MINI_LABELS = { entropy: "Entropi", v_loss: "Değer kaybı", kl: "KL", loss: "Kayıp (Huber)", q_mean: "Ort. Q", td_abs: "|TD hata|" };
+let built = false, miniKeys = "";
+
+function render(st) {
+  if (!built && SCHEMA.length) {
+    buildSettings($("settings"), st.cfg, { order: ["Genel", "Oyun", "Ödül", "Müfredat", "PPO", "DQN", "Ağ"] });
+    built = true;
+  } else if (built) {
+    for (const [k, inp] of Object.entries(cfgInputs)) if (k in st.cfg) inp.set(st.cfg[k]);
+  }
+  document.querySelectorAll("#modes button").forEach((b) => b.classList.toggle("on", b.dataset.m === st.mode));
+  // algoritmaya göre ilgisiz grubu soluklaştır
+  document.querySelectorAll(".group").forEach((g) => {
+    const name = g.querySelector("summary").firstChild.textContent;
+    g.style.opacity = (name === "PPO" && st.algo === "dqn") || (name === "DQN" && st.algo === "ppo") ? 0.45 : 1;
+  });
+  $("restart").classList.toggle("show", st.pending_restart.length > 0);
+  $("m-algo").textContent = st.algo.toUpperCase();
+  $("m-model").textContent = st.model;
+  $("m-dev").textContent = st.device;
+  $("m-up").textContent = fmt.dur(st.totals.uptime);
+  const t = st.totals;
+  $("k-steps").textContent = fmt.num(t.env_steps);
+  $("k-eps").textContent = fmt.num(t.episodes);
+  $("k-sps").textContent = t.sps.toFixed(0);
+  $("k-avg").textContent = "%" + t.avg_pct;
+  $("k-best").textContent = st.level ? "%" + st.level.best_pct.toFixed(1) : "–";
+  $("k-upd-l").textContent = t.eps != null ? "Güncelleme · ε" : "Güncelleme";
+  $("k-upd").textContent = fmt.num(t.updates) + (t.eps != null ? " · " + t.eps.toFixed(2) : "");
+
+  drawLine($("c-pct"), [
+    { data: st.charts.pct_raw, color: css("--accent2"), dots: true },
+    { data: st.charts.pct, color: css("--accent"), width: 2.5, fill: true },
+  ], { min: 0, max: 100, empty: "Oyun bağlanınca bölüm sonuçları burada görünecek" });
+  drawLine($("c-ret"), [{ data: st.charts.ret, color: css("--accent2"), fill: true }]);
+  $("lvl-name").textContent = st.level ? `${st.level.name} · ${st.level.wins} kez bitirildi` : "–";
+  drawDeaths($("c-deaths"), st.level ? st.level.deaths : null, st.level ? st.level.best_pct : null);
+
+  const keys = Object.keys(st.charts.upd);
+  if (keys.join() !== miniKeys) {
+    miniKeys = keys.join();
+    $("minis").innerHTML = keys.map((k) => `<div><span>${MINI_LABELS[k] || k}</span><canvas data-k="${k}"></canvas></div>`).join("");
+  }
+  $("upd-algo").textContent = st.algo.toUpperCase();
+  const cols = [css("--accent"), css("--warn"), css("--accent2")];
+  document.querySelectorAll("#minis canvas").forEach((cv, i) => drawLine(cv, [{ data: st.charts.upd[cv.dataset.k], color: cols[i % 3] }]));
+
+  renderEnvs($("envs"), st.envs);
+  renderLogs($("log"), st.logs);
+}
+
+document.addEventListener("keydown", (e) => {
+  if (e.target.matches("input, select, textarea")) return;
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") { e.preventDefault(); saveModel($("save-name").value); return; }
+  const m = { t: "train", e: "eval", p: "pause" }[e.key.toLowerCase()];
+  if (m) setMode(m);
+});
+
+boot(render, 1000);
+$("v-legend").innerHTML = viewLegend();
+startView($("c-view"), $("v-info"), $("v-env"), () => !document.hidden);
+refreshModels();
+setInterval(() => refreshModels(), 15000);
+</script>
+</body>
+</html>

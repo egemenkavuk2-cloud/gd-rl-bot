@@ -1,0 +1,40 @@
+{
+	"geode": "6.1.0",
+	"gd": {
+		"win": "2.2091",
+		"android": "2.2091",
+		"mac": "2.2091",
+		"ios": "2.2091"
+	},
+	"id": "cihan.gd-rl-bot",
+	"name": "GD RL Bot",
+	"version": "v1.0.0",
+	"developer": "Cihan",
+	"description": "Reinforcement learning bot: oyunu PC'deki eğiticiye bağlar.",
+	"settings": {
+		"enabled": {
+			"name": "Bot aktif",
+			"description": "Seviyeye girince eğiticiye (trainer) bağlan.",
+			"type": "bool",
+			"default": true
+		},
+		"host": {
+			"name": "Trainer IP",
+			"description": "Eğiticinin çalıştığı PC'nin IP'si. Aynı PC'de oynuyorsan 127.0.0.1, telefondaysan PC'nin yerel IP'si (örn. 192.168.1.35).",
+			"type": "string",
+			"default": "127.0.0.1"
+		},
+		"port": {
+			"name": "Trainer port",
+			"type": "int",
+			"default": 8765,
+			"min": 1,
+			"max": 65535
+		},
+		"overlay": {
+			"name": "Oyun içi durum yazısı",
+			"type": "bool",
+			"default": true
+		}
+	}
+}
