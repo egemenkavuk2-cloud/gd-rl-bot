@@ -22,9 +22,13 @@ pratik değil. Telefon oyunu oynar, PC öğrenir. Ayarları telefonun tarayıcı
 ## 1) Modu derle
 
 ### Kolay yol: GitHub Actions (önerilir)
-1. `mod/` klasörünü yeni bir GitHub reposuna yükle (`.github/workflows/build.yml` dahil).
-2. **Actions** sekmesinde iş bitince **Build Output** artifact'ini indir. İçindeki `cihan.gd-rl-bot.geode`
-   dosyası Windows + Android64 + Android32 için birleşik paket.
+1. Bu repo zaten derleme akışı içerir: **Actions → Build Mod** sekmesine git.
+2. İş bitince **Build Output** artifact'ini indir (sağ üstte **Artifacts** → *Build Output* → indir).
+   İçindeki `cihan.gd-rl-bot.geode` dosyası Windows + macOS + Android64 + Android32 için birleşik paket.
+3. `mod/` klasöründe değişiklik yaparsan workflow otomatik yeniden çalışır;
+   elle tetiklemek için **Actions → Build Mod → Run workflow** kullan.
+
+> Not: `.github/workflows/build.yml` dosyası `mod/` klasörünü derler (action'ın `path: mod` girdisi).
 
 ### Yerel derleme
 Geode CLI ve SDK kurulu olmalı (`geode sdk install`, `geode sdk install-binaries`):
