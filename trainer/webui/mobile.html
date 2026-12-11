@@ -47,6 +47,13 @@ h3:first-child { margin-top: 2px; }
 .modes button.on[data-m=eval] { background: var(--accent2); color: #03141d; border-color: transparent; }
 .modes button.on[data-m=pause] { background: var(--warn); color: #241600; border-color: transparent; }
 
+.mtable { width: 100%; border-collapse: collapse; font: 12.5px ui-monospace, Menlo, monospace; }
+.mtable th { text-align: right; color: var(--muted); font-weight: 600; padding: 4px 8px;
+  border-bottom: 1px solid var(--line); font-size: 11px; text-transform: uppercase; letter-spacing: .6px; }
+.mtable th:first-child, .mtable td:first-child { text-align: left; }
+.mtable td { text-align: right; padding: 5px 8px; border-bottom: 1px dashed var(--line); }
+.mtable tr.off td { color: var(--muted); opacity: .5; }
+.mtable td.mn { color: var(--text); font-weight: 600; }
 .card { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 12px; margin-bottom: 10px; }
 .card h4 { margin: 0 0 6px; font-size: 14px; display: flex; justify-content: space-between; }
 .card h4 small { color: var(--muted); font-weight: 400; }
@@ -174,6 +181,10 @@ nav button.on .ic { filter: none; opacity: 1; }
   <h3>Bağlı oyunlar</h3>
   <div id="envs"></div>
   <div class="card">
+    <h4>Mod beyinleri <small>her mod kendi ağıyla</small></h4>
+    <div id="modes-table"></div>
+  </div>
+  <div class="card">
     <h4>İlerleme % <small>ortalama 20</small></h4>
     <canvas id="c-pct-mini" class="short"></canvas>
   </div>
@@ -274,6 +285,7 @@ function render(st) {
 
   if (tab === "t-status") {
     renderEnvs($("envs"), st.envs);
+    renderModeBrains($("modes-table"), st.modes);
     drawLine($("c-pct-mini"), [{ data: st.charts.pct, color: css("--accent"), fill: true }], { min: 0, max: 100 });
   } else if (tab === "t-charts") {
     drawLine($("c-pct"), [

@@ -61,6 +61,13 @@ canvas.tall { height: 130px; }
 .pbar i { display: block; height: 100%; background: var(--accent); }
 .vlegend { flex-wrap: wrap; margin-top: 10px; }
 .legend i { height: 10px !important; width: 10px !important; border-radius: 3px !important; }
+.mtable { width: 100%; border-collapse: collapse; font: 12.5px ui-monospace, Menlo, monospace; }
+.mtable th { text-align: right; color: var(--muted); font-weight: 600; padding: 4px 8px;
+  border-bottom: 1px solid var(--line); font-size: 11px; text-transform: uppercase; letter-spacing: .6px; }
+.mtable th:first-child, .mtable td:first-child { text-align: left; }
+.mtable td { text-align: right; padding: 5px 8px; border-bottom: 1px dashed var(--line); }
+.mtable tr.off td { color: var(--muted); opacity: .5; }
+.mtable td.mn { color: var(--text); font-weight: 600; }
 .minis { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
 .minis canvas { height: 110px; }
 .minis div > span { font-size: 12px; color: var(--muted); }
@@ -168,6 +175,10 @@ input.switch:checked::after { left: 19px; background: #0b1a03; }
         </div>
       </div>
       <div class="card wide">
+        <h4>Mod beyinleri <small>her oyun modu kendi ağıyla sıfırdan öğrenir</small></h4>
+        <div id="modes-table"></div>
+      </div>
+      <div class="card wide">
         <h4>Bölüm sonu ilerleme (%) <span class="legend"><span><i style="background:var(--accent)"></i>ortalama (20)</span><span><i style="background:var(--accent2)"></i>tek bölüm</span></span></h4>
         <canvas id="c-pct"></canvas>
       </div>
@@ -255,6 +266,7 @@ function render(st) {
   const cols = [css("--accent"), css("--warn"), css("--accent2")];
   document.querySelectorAll("#minis canvas").forEach((cv, i) => drawLine(cv, [{ data: st.charts.upd[cv.dataset.k], color: cols[i % 3] }]));
 
+  renderModeBrains($("modes-table"), st.modes);
   renderEnvs($("envs"), st.envs);
   renderLogs($("log"), st.logs);
 }

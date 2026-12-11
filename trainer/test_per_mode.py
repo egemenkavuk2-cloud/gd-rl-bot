@@ -1,0 +1,256 @@
+"""Mod başına ayrı beyin yönlendirmesinin testi (PyTorch gerekmez).
+
+    python test_per_mode.py
+
+Kontrol edilenler:
+  * bir gözlem küp modundayken küp beynine, gemi modundayken gemi beynine gider
+  * mod değişince eski beyine terminal geçiş yazılır (yeni beyinin değeriyle bootstrap)
+  * mod değişince yeni beyin temiz kare yığını ile başlar (eski modun karesi karışmaz)
+  * her beyin kendi ağına, kendi istatistiğine ve kendi sayacına sahiptir
+  * per_mode_brains kapalıyken tüm modlar tek beyini paylaşır (eski davranış)
+"""
+from __future__ import annotations
+
+import struct
+import sys
+import tempfile
+import types
+from pathlib import Path
+
+import numpy as np
+
+
+def _install_torch_stub():
+    """torch yoksa sahte bir torch kur (bu test sinir agi kullanmiyor)."""
+    try:
+        import torch  # noqa: F401
+        return
+    except Exception:
+        pass
+
+    class Dummy:
+        def __init__(self, *a, **k):
+            pass
+
+        def __call__(self, *a, **k):
+            return Dummy()
+
+        def __getattr__(self, n):
+            return Dummy()
+
+        @classmethod
+        def __class_getitem__(cls, item):
+            return cls
+
+    def mod(name):
+        m = types.ModuleType(name)
+
+        def __getattr__(attr):
+            if attr.startswith("__"):
+                raise AttributeError(attr)
+            return type(attr, (Dummy,), {})
+
+        m.__getattr__ = __getattr__
+        sys.modules[name] = m
+        return m
+
+    torch = mod("torch")
+    torch.nn = mod("torch.nn")
+    torch.nn.functional = mod("torch.nn.functional")
+    torch.nn.init = mod("torch.nn.init")
+    torch.optim = mod("torch.optim")
+    torch.cuda = mod("torch.cuda")
+    torch.utils = mod("torch.utils")
+
+
+_install_torch_stub()
+
+sys.path.insert(0, str(Path(__file__).parent))
+
+import protocol as P  # noqa: E402
+from config import Config  # noqa: E402
+import hub as hubmod  # noqa: E402
+
+GH, GW = 24, 32
+FS = 2
+
+
+class FakeAgent:
+    """Gercek ajan yerine gecen, olaylari kaydeden sahte beyin."""
+
+    algo = "ppo"
+
+    def __init__(self):
+        self.fixed = {"frame_stack": FS, "algo": "ppo", "hidden": 8, "conv_ch": 4,
+                      "n_step": 3, "buffer_size": 100}
+        self.env_steps = 0
+        self.updates = 0
+        self.weights_version = 1
+        self.min_rollout = 0
+        self.device = "stub"
+        self.obs = []          # (vec, action, reward, done, trunc)
+        self.value_v = 7.0
+
+    def preprocess(self, vec, train):
+        return np.asarray(vec, np.float32)
+
+    def observe(self, env_id, obs, a, extra, r, done, trunc, next_obs):
+        self.obs.append((np.asarray(obs[0]).copy(), a, float(r), bool(done), bool(trunc)))
+        self.env_steps += 1
+
+    def act(self, obs, deterministic=False):
+        return 0, {"logp": -0.69, "p1": 0.5}
+
+    def value(self, obs):
+        return self.value_v
+
+    def weights_blob(self):
+        return (self.weights_version, b"blob")
+
+    def backpressure(self):
+        return False
+
+    def drop_env(self, env_id):
+        pass
+
+    def learner_step(self):
+        return None
+
+    def epsilon(self):
+        return 0.0
+
+    def meta(self):
+        return {"algo": "ppo"}
+
+    def state_dict(self):
+        return {}
+
+    def load_state_dict(self, s):
+        pass
+
+
+class FakeSocket:
+    """Saglanan kareleri bayt akisi olarak verir, gonderilenleri toplar."""
+
+    def __init__(self, frames):
+        self.buf = b"".join(frames)
+        self.sent = []
+
+    def recv(self, n):
+        if len(self.buf) < n:
+            raise ConnectionError("bitti")
+        out, self.buf = self.buf[:n], self.buf[n:]
+        return out
+
+    def sendall(self, data):
+        self.sent.append(data)
+
+    def close(self):
+        pass
+
+
+def wire(mtype: int, payload: bytes = b"") -> bytes:
+    return struct.pack("<IB", len(payload) + 1, mtype) + payload
+
+
+def scalars(mode: int) -> np.ndarray:
+    s = np.zeros(20, np.float32)
+    s[6 + mode] = 1.0
+    return s
+
+
+def obs_payload(mode: int, x: float) -> bytes:
+    o = P.Obs(dead=False, win=False, holding=False, practice=False, x=x, y=0.0,
+              level_length=1000.0, percent=x / 10.0, cp_count=0, cp_x=0.0,
+              scalars=scalars(mode), objects=np.zeros(0, np.float32),
+              grid=np.zeros((GH, GW), np.uint8), ep=0)
+    return P.build_obs(o)
+
+
+def run_scenario(per_mode: bool):
+    """(kup, kup, gemi, gemi, kup) gözlem dizisini besler, beyinleri döndürür."""
+    tmp = Path(tempfile.mkdtemp()) / "settings.json"
+    cfg = Config(tmp)
+    cfg["per_mode_brains"] = per_mode
+    cfg["frame_stack"] = FS
+    cfg["curriculum"] = False
+    cfg["local_inference"] = False
+    cfg["auto_tune"] = False
+    cfg["r_progress"] = 1.0
+    cfg["r_alive"] = 0.0
+    cfg["r_jump"] = 0.0
+    cfg["r_death"] = 0.0
+    cfg["r_win"] = 0.0
+    cfg["r_best"] = 0.0
+
+    agents: list[FakeAgent] = []
+
+    def fake_make_agent(c, vec_dim, gh, gw):
+        a = FakeAgent()
+        agents.append(a)
+        return a
+
+    hubmod.make_agent = fake_make_agent
+
+    h = hubmod.Hub(cfg)
+    frames = [wire(P.MSG_HELLO, P.build_hello(99, 1, 1000.0, "test"))]
+    for mode, x in [(0, 10.0), (0, 20.0), (1, 30.0), (1, 40.0), (0, 50.0), (0, 60.0)]:
+        frames.append(wire(P.MSG_OBS, obs_payload(mode, x)))
+    sock = FakeSocket(frames)
+    eid = 1
+    h.envs[eid] = hubmod.EnvInfo(eid, "test")
+    h._env_thread(eid, sock)
+    return h, agents
+
+
+def check(cond: bool, msg: str):
+    if not cond:
+        print("BASARISIZ:", msg)
+        raise SystemExit(1)
+    print("  ok:", msg)
+
+
+def main() -> int:
+    gamma = 0.995
+    print("senaryo 1: her oyun modu icin ayri beyin")
+    h, agents = run_scenario(per_mode=True)
+    check(len(agents) == 2, f"iki ayri beyin olustu (bulunan: {len(agents)})")
+    cube, ship = agents[0], agents[1]
+    check(len(cube.obs) == 3, f"kup beyinine 3 gecis yazildi (bulunan: {len(cube.obs)})")
+    check(len(ship.obs) == 2, f"gemi beyinine 2 gecis yazildi (bulunan: {len(ship.obs)})")
+    check(cube.obs[0][3] is False, "kup: ilk gecis terminal degil")
+    check(cube.obs[1][3] is True, "kup: mod degisiminde terminal gecis yazildi")
+    check(ship.obs[0][3] is False, "gemi: ilk gecis terminal degil")
+    check(ship.obs[1][3] is True, "gemi: mod degisiminde terminal gecis yazildi")
+    # yeni (hic egitilmemis) beyine gecis: bootstrap yapilmaz (rastgele deger kullanilmasin)
+    check(abs(cube.obs[1][2] - 1.0) < 1e-4,
+          f"kup terminal odulu egitilmemis yeni beyinden bootstrap edilmedi ({cube.obs[1][2]:.4f})")
+    # egitilmis beyine donus: yeni beyinin degeriyle bootstrap edilir
+    exp = 1.0 + gamma * 7.0
+    check(abs(ship.obs[1][2] - exp) < 1e-4,
+          f"gemi terminal odulu yeni beyinin degeriyle bootstrap edildi ({ship.obs[1][2]:.4f} ~= {exp:.4f})")
+    ship_vec = np.concatenate([scalars(1), scalars(1)])
+    check(np.allclose(ship.obs[0][0], ship_vec),
+          "gemi beyini temiz kare yigini ile basladi (eski modun karesi karismadi)")
+    check(cube.env_steps == 3 and ship.env_steps == 2, "her beyin kendi adim sayacini tutuyor")
+    check(cube.obs[2][3] is False, "kup: moda dondugunde normal gecis devam ediyor")
+    cube_vec = np.concatenate([scalars(0), scalars(0)])
+    check(np.allclose(cube.obs[2][0], cube_vec), "kup beyini mod donusunde de temiz kare yigini ile devam etti")
+
+    print("senaryo 2: tek ortak beyin (eski davranis)")
+    h2, agents2 = run_scenario(per_mode=False)
+    check(len(agents2) == 1, f"tek beyin kullanildi (bulunan: {len(agents2)})")
+    check(len(agents2[0].obs) == 5, f"ortak beyine 5 gecis yazildi (bulunan: {len(agents2[0].obs)})")
+
+    print("senaryo 3: mod beyinleri istatistigi")
+    stats = h._mode_stats()
+    check(len(stats) == 8, f"8 mod istatistigi uretildi (bulunan: {len(stats)})")
+    names = [s["name"] for s in stats]
+    check(names[0] == "Küp" and names[1] == "Gemi", "mod isimleri dogru")
+
+    print("TUM TESTLER GECTI")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

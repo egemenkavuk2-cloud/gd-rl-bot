@@ -65,7 +65,7 @@ def main():
     try:
         hub.serve_envs(args.host, args.env_port)
     except KeyboardInterrupt:
-        if hub.agent is not None:
+        if hub.agents:
             hub.save_model("autosave")
             print("autosave kaydedildi.")
 

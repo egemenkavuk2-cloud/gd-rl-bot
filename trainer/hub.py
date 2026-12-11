@@ -7,7 +7,7 @@ import socket
 import threading
 import time
 import traceback
-from collections import deque
+from collections import defaultdict, deque
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -15,11 +15,14 @@ import numpy as np
 import torch
 
 import protocol as P
-from agents import make_agent, migrate_agent
+from agents import BaseAgent, make_agent, migrate_agent
 from autotune import AutoTuner
 from config import Config
 
 MODELS_DIR = Path(__file__).parent / "models"
+
+# beyin anahtarı: 0..7 = oyun modu indeksi, SHARED_KEY = tüm modların paylaştığı beyin
+SHARED_KEY = -1
 
 
 @dataclass
@@ -74,7 +77,11 @@ class Hub:
     def __init__(self, cfg: Config):
         self.cfg = cfg
         self.mode = "train"          # train | eval | pause
-        self.agent = None
+        # Her oyun modu kendi beynini kullanır (per_mode_brains açıkken):
+        #   anahtar 0..7 = oyun modu, SHARED_KEY = hepsinin paylaştığı ortak beyin
+        self.agents: dict[int, BaseAgent] = {}
+        self.agent_dims: dict[int, tuple] = {}
+        self.model_gen = 0          # model yeniden kurulunca artar (yarım geçişler atılır)
         self.agent_lock = threading.RLock()
         self.dims = None
         self.envs: dict[int, EnvInfo] = {}
@@ -102,39 +109,83 @@ class Hub:
         self.logs.append(line)
 
     # ------------------------------------------------------------------ ajan
-    def ensure_agent(self, vec_dim: int, gh: int, gw: int, n_obj: int = 0):
-        """Ajanı gerekirse kur; (kare yığını sayısı, ajan) döndür."""
+    def _key(self, mode: int) -> int:
+        """Oyun modu -> beyin anahtarı. per_mode_brains kapalıysa her mod aynı beyini kullanır."""
+        if self.cfg.get("per_mode_brains", True):
+            return max(0, min(int(mode), len(self.MODES) - 1))
+        return SHARED_KEY
+
+    def _mode_label(self, key: int) -> str:
+        if key == SHARED_KEY:
+            return "ortak beyin"
+        return self.MODES[key] if 0 <= key < len(self.MODES) else f"mod {key}"
+
+    def primary_agent(self) -> BaseAgent | None:
+        """Arayüzde gösterilecek ana beyin (varsa küp, yoksa ilk oluşan)."""
+        if not self.agents:
+            return None
+        return self.agents.get(self._key(0)) or next(iter(self.agents.values()))
+
+    def _mode_of(self, o) -> int:
+        """Gözlemin oyun modu (skalerlerdeki mod one-hot)."""
+        sc = o.scalars
+        if len(sc) >= 14:
+            return int(np.argmax(sc[6:14]))
+        return 0
+
+    def ensure_agent(self, mode: int, vec_dim: int, gh: int, gw: int, n_obj: int = 0):
+        """(oyun modu) için beyin gerekirse kur; (kare yığını sayısı, ajan) döndür."""
+        key = self._key(mode)
         with self.agent_lock:
-            if self.agent is None:
+            agent = self.agents.get(key)
+            if agent is None and self.loaded_model is None:
                 auto = MODELS_DIR / "autosave.pt"
-                if auto.exists() and self.loaded_model is None:
+                if auto.exists():
                     try:
-                        self.load_model("autosave")
+                        self.load_model("autosave", quiet=True)
                     except Exception as e:
                         self.log(f"autosave yüklenemedi: {e}")
-                        self.agent = None
-                if self.agent is None:
-                    dims = (vec_dim * self.cfg["frame_stack"], gh, gw)
-                    self.dims = dims
-                    self.agent = make_agent(self.cfg, *dims)
-                    self.pending_restart = []
-                    self.log(f"Yeni {self.cfg['algo'].upper()} modeli oluşturuldu ({self.agent.device}), girdi={dims}")
-            fs = self.agent.fixed["frame_stack"]
+                    agent = self.agents.get(key)
+            if agent is None:
+                fs = int(self.cfg["frame_stack"])
+                dims = (vec_dim * fs, gh, gw)
+                self.agent_dims[key] = dims
+                self.dims = dims
+                agent = make_agent(self.cfg, *dims)
+                self._tune_agent(agent)
+                self.agents[key] = agent
+                self.pending_restart = []
+                self.log(f"Yeni {self.cfg['algo'].upper()} beyini: {self._mode_label(key)} "
+                         f"({agent.device}), girdi={dims}")
+            fs = agent.fixed["frame_stack"]
             dims = (vec_dim * fs, gh, gw)
-            if self.dims != dims:
+            cur = self.agent_dims.get(key)
+            if cur != dims:
                 # mod yeni gözlem bilgisi eklediyse eğitilmiş modeli genişlet (sıfırdan başlama)
-                if self.dims[1:] == dims[1:] and dims[0] > self.dims[0] and n_obj:
-                    old_dims = self.dims
-                    self.agent = migrate_agent(self.agent, vec_dim, n_obj)
+                if cur and cur[1:] == dims[1:] and dims[0] > cur[0] and n_obj:
+                    old_dims = cur
+                    self.agents[key] = migrate_agent(agent, vec_dim, n_obj)
+                    agent = self.agents[key]
+                    self._tune_agent(agent)
+                    self.agent_dims[key] = dims
                     self.dims = dims
-                    self.log(f"Model yeni gözlem boyutuna genişletildi ({old_dims[0]} -> {dims[0]}); eğitim kaldığı yerden sürüyor")
+                    self.log(f"{self._mode_label(key)} beyini yeni gözlem boyutuna genişletildi "
+                             f"({old_dims[0]} -> {dims[0]}); eğitim kaldığı yerden sürüyor")
                 else:
-                    raise RuntimeError(f"Gözlem boyutu uyuşmuyor: model {self.dims}, env {dims}")
-            return fs, self.agent
+                    raise RuntimeError(f"Gözlem boyutu uyuşmuyor: model {cur}, env {dims}")
+            return fs, agent
+
+    def _tune_agent(self, agent: BaseAgent):
+        """Mod başına beyinlerde küçük rollout eşiği (seyrek modlar daha çabuk öğrensin)."""
+        if self.cfg.get("per_mode_brains", True):
+            agent.min_rollout = int(self.cfg.get("mode_rollout", 0) or 0)
 
     def new_model(self):
         with self.agent_lock:
-            self.agent = None
+            self.agents = {}
+            self.agent_dims = {}
+            self.dims = None
+            self.model_gen += 1
             self.drop_frac = 0.0
             self.loaded_model = "(yeni)"
             self.pending_restart = []
@@ -142,21 +193,23 @@ class Hub:
                 e.best_pct = 0
             self.levels.clear()
             self.episodes.clear(); self.update_hist.clear(); self.total_episodes = 0
-        self.log("Model sıfırlandı; ilk gözlemde yeni model kurulacak.")
+        self.log("Model sıfırlandı; her oyun modu kendi beynini sıfırdan kuracak.")
 
     def save_model(self, name: str) -> str:
         name = "".join(ch for ch in name if ch.isalnum() or ch in "-_") or "model"
         with self.agent_lock:
-            if self.agent is None:
+            if not self.agents:
                 raise RuntimeError("Henüz model yok (oyun bağlanmadı)")
             MODELS_DIR.mkdir(exist_ok=True)
             path = MODELS_DIR / f"{name}.pt"
-            torch.save({"meta": self.agent.meta(), "dims": self.dims, "cfg": dict(self.cfg),
-                        "state": self.agent.state_dict(),
+            meta = self.primary_agent().meta()
+            meta["per_mode_brains"] = bool(self.cfg.get("per_mode_brains", True))
+            torch.save({"meta": meta, "dims": self.dims, "cfg": dict(self.cfg),
+                        "agents": {str(k): a.state_dict() for k, a in self.agents.items()},
                         "levels": {k: {"best_x": v.best_x, "best_pct": v.best_pct, "deaths": v.deaths.tolist(), "wins": v.wins}
                                    for k, v in self.levels.items()}}, path)
         if name != "autosave":
-            self.log(f"Model kaydedildi: {path.name}")
+            self.log(f"Model kaydedildi: {path.name} ({len(self.agents)} beyin)")
         return path.name
 
     def load_model(self, name: str, quiet=False):
@@ -169,8 +222,20 @@ class Hub:
                     self.cfg[k] = meta[k]
             self.cfg.save()
             self.dims = tuple(ck["dims"])
-            self.agent = make_agent(self.cfg, *self.dims)
-            self.agent.load_state_dict(ck["state"])
+            states = ck.get("agents")
+            if not states and "state" in ck:
+                # eski tek beyinli model: kupe beynine yuklenir, diger modlar sifirdan baslar
+                states = {"0": ck["state"]}
+            self.agents = {}
+            self.agent_dims = {}
+            for k, st in (states or {}).items():
+                key = int(k)
+                agent = make_agent(self.cfg, *self.dims)
+                agent.load_state_dict(st)
+                self._tune_agent(agent)
+                self.agents[key] = agent
+                self.agent_dims[key] = tuple(self.dims)
+            self.model_gen += 1
             for k, v in ck.get("levels", {}).items():
                 ls = self.levels.setdefault(k, LevelStats(k.split("|", 1)[-1]))
                 ls.best_x, ls.best_pct, ls.wins = v["best_x"], v["best_pct"], v.get("wins", 0)
@@ -178,7 +243,8 @@ class Hub:
             self.loaded_model = name
             self.pending_restart = []
             self.update_hist.clear()
-        self.log(f"Model yüklendi: {path.name} ({meta['algo'].upper()}, {self.agent.env_steps:,} adım)")
+        steps = sum(a.env_steps for a in self.agents.values())
+        self.log(f"Model yüklendi: {path.name} ({meta['algo'].upper()}, {steps:,} adım, {len(self.agents)} beyin)")
 
     def list_models(self):
         if not MODELS_DIR.exists():
@@ -198,13 +264,19 @@ class Hub:
             pass
         while True:
             try:
-                agent = self.agent
-                if agent is None or self.mode != "train":
+                if self.mode != "train":
                     time.sleep(0.1)
                     continue
-                st = agent.learner_step()
-                if st:
+                with self.agent_lock:
+                    agents = list(self.agents.items())
+                stepped = False
+                for key, agent in agents:
+                    st = agent.learner_step()
+                    if not st:
+                        continue
+                    stepped = True
                     st["t"] = time.time(); st["step"] = agent.env_steps; st["update"] = agent.updates
+                    st["mode"] = self._mode_label(key)
                     if agent.algo == "ppo" or agent.updates % 25 == 0:
                         self.update_hist.append(st)
                     if agent.algo == "ppo":
@@ -212,12 +284,14 @@ class Hub:
                         mix = " ".join(f"{names[m]}%{int(f * 100)}" for m, f in sorted(st.get("modes", {}).items()) if f >= 0.01)
                         drop = st.get("dropped", 0)
                         self.drop_frac = 0.5 * self.drop_frac + 0.5 * (drop / max(1, drop + st["batch"]))
-                        self.log(f"PPO güncelleme #{agent.updates}: batch={st['batch']} ent={st['entropy']:.3f} "
+                        self.log(f"[{self._mode_label(key)}] PPO güncelleme #{agent.updates}: batch={st['batch']} ent={st['entropy']:.3f} "
                                  f"kl={st['kl']:.4f} vloss={st['v_loss']:.3f} ({st['update_sec']:.1f}s)"
                                  + (f" | atılan veri {drop} (%{100 * drop / max(1, drop + st['batch']):.0f})" if drop else "")
                                  + (f" | modlar: {mix}" if mix else ""))
+                if not stepped:
+                    time.sleep(0.05)
                 m = self.cfg["autosave_min"]
-                if m and self.agent is not None and time.time() - self.last_autosave > m * 60:
+                if m and self.agents and time.time() - self.last_autosave > m * 60:
                     self.last_autosave = time.time()
                     self.save_model("autosave")
             except Exception:
@@ -353,8 +427,8 @@ class Hub:
                 conn.close()
             except OSError:
                 pass
-            if self.agent:
-                self.agent.drop_env(eid)
+            for a in list(self.agents.values()):
+                a.drop_env(eid)
             with self.lock:
                 self.envs.pop(eid, None)
 
@@ -364,7 +438,8 @@ class Hub:
         mode_seen = self.mode
         stack = deque(maxlen=1)
         prev = None              # (obs_proc, action, extra)
-        prev_agent = None
+        prev_agent = None        # bu aksiyonu hangi beyin verdi
+        prev_gen = self.model_gen
         prev_x = None
         ep_ret, ep_len, ep_start_pct = 0.0, 0, 0.0
         stuck = 0
@@ -414,9 +489,14 @@ class Hub:
             info.local = o.local
 
             train = self.mode == "train"
-            fs, agent = self.ensure_agent(len(o.vec), *o.grid.shape, n_obj=len(o.objects))
-            if agent is not prev_agent:  # model değişti (yeni/yüklendi): yarım geçişi at
-                prev, prev_agent = None, agent
+            mode_i = self._mode_of(o)
+            fs, agent = self.ensure_agent(mode_i, len(o.vec), *o.grid.shape, n_obj=len(o.objects))
+            if prev_gen != self.model_gen:
+                # model yeniden kuruldu/yüklendi: yarım geçişi at
+                prev, prev_agent, prev_gen = None, agent, self.model_gen
+            elif prev_agent is not None and prev_agent is not agent:
+                # oyun modu değişti: yeni modun kare yığını temiz başlamalı
+                stack.clear()
 
             vec = o.vec
             if stack.maxlen != fs:
@@ -456,8 +536,14 @@ class Hub:
             info.best_pct = ls.best_pct
 
             obs_proc = (agent.preprocess(np.concatenate(stack), train), o.grid)
-            if prev is not None and train:
-                agent.observe(eid, prev[0], prev[1], prev[2], r, done, trunc, obs_proc)
+            if prev is not None and train and prev_gen == self.model_gen:
+                if prev_agent is agent:
+                    agent.observe(eid, prev[0], prev[1], prev[2], r, done, trunc, obs_proc)
+                else:
+                    # oyun modu değişti: eski beyin için terminal geçiş, yeni beyinin değeriyle bootstrap
+                    v = agent.value(obs_proc) if agent.env_steps > 0 else 0.0
+                    prev_agent.observe(eid, prev[0], prev[1], prev[2], r + float(cfg["gamma"]) * v,
+                                      True, False, obs_proc)
             if prev is not None:
                 ep_ret += r
                 ep_len += 1
@@ -478,7 +564,8 @@ class Hub:
                     self.total_episodes += 1
                     self.episodes.append({"t": time.time(), "ret": ep_ret, "len": ep_len, "pct": pct,
                                           "start": ep_start_pct, "win": o.win, "env": eid, "eval": not train,
-                                          "step": agent.env_steps})
+                                          "step": agent.env_steps, "mode": mode_i,
+                                          "brain": self._mode_label(self._key(mode_i))})
 
                 # müfredat: nereden başlansın?
                 mode, drop, target, start_pct = 0, P.NO_INDEX, 0, 0.0
@@ -508,6 +595,7 @@ class Hub:
                 P.send_frame(conn, P.MSG_RESET, P.build_reset(mode, drop, target))
                 ignore_ep = o.ep
                 prev, prev_x = None, None
+                prev_agent, prev_gen = None, self.model_gen
                 stack.clear()
                 ep_ret, ep_len = 0.0, 0
                 ep_start_pct = start_pct
@@ -524,7 +612,7 @@ class Hub:
                 # öğrenen geride kaldıysa bekle (oyun kısa süre donar, bağlantı PING ile canlı)
                 if train:
                     waited = time.time()
-                    while agent.backpressure() and self.mode == "train" and self.agent is agent:
+                    while agent.backpressure() and self.mode == "train" and self.agents.get(self._key(mode_i)) is agent:
                         if time.time() - waited > 1.0:
                             info.status = "güncelleme bekleniyor"
                             P.send_frame(conn, P.MSG_PING)
@@ -535,8 +623,9 @@ class Hub:
             extra["was_holding"] = o.holding
             # skalerler: [.., 7]=ship, [10]=wave, [13]=swing
             extra["hold_mode"] = bool(len(o.scalars) > 13 and (o.scalars[7] > 0.5 or o.scalars[10] > 0.5 or o.scalars[13] > 0.5))
-            extra["mode"] = int(np.argmax(o.scalars[6:14])) if len(o.scalars) >= 14 else 0
+            extra["mode"] = mode_i
             prev = (obs_proc, a, extra)
+            prev_agent, prev_gen = agent, self.model_gen
             info._view = {"grid": o.grid, "a": a, "p1": float(extra.get("p1", float(a))), "pct": pct,
                           "scal": o.scalars[:19].copy(), "local": o.local, "t": time.time()}
 
@@ -579,6 +668,30 @@ class Hub:
                 "upside": bool(sc[3] > 0.5) if len(sc) > 3 else False,
                 "envs": [e.id for e in self.envs.values()]}
 
+    def _mode_stats(self) -> list[dict]:
+        """Her oyun modunun beyin durumu (paneldeki "Mod beyinleri" tablosu)."""
+        by_mode: dict[int, list] = defaultdict(list)
+        for e in self.episodes:
+            by_mode[int(e.get("mode", 0))].append(e)
+        out = []
+        for m in range(len(self.MODES)):
+            agent = self.agents.get(self._key(m))
+            eps = by_mode.get(m, [])
+            pcts = [e["pct"] for e in eps]
+            out.append({
+                "mode": m,
+                "name": self.MODES[m],
+                "brain": self._mode_label(self._key(m)),
+                "steps": agent.env_steps if agent else 0,
+                "updates": agent.updates if agent else 0,
+                "episodes": len(eps),
+                "avg_pct": round(float(np.mean(pcts)), 1) if pcts else 0.0,
+                "best_pct": round(float(np.max(pcts)), 1) if pcts else 0.0,
+                "eps": round(agent.epsilon(), 3) if agent and agent.algo == "dqn" else None,
+                "active": agent is not None,
+            })
+        return out
+
     def snapshot(self) -> dict:
         def down(xs, n=300):
             if len(xs) <= n:
@@ -599,7 +712,7 @@ class Hub:
                 out.append(acc / len(q))
             return out
 
-        agent = self.agent
+        agent = self.primary_agent()
         lvl = self.levels.get(self.current_level) if self.current_level else None
         ups = list(self.update_hist)
         keys = ["entropy", "v_loss", "kl"] if (agent and agent.algo == "ppo") else ["loss", "q_mean", "td_abs"]
@@ -613,8 +726,8 @@ class Hub:
             "pending_restart": self.pending_restart,
             "cfg": dict(self.cfg),
             "totals": {
-                "env_steps": agent.env_steps if agent else 0,
-                "updates": agent.updates if agent else 0,
+                "env_steps": sum(a.env_steps for a in self.agents.values()),
+                "updates": sum(a.updates for a in self.agents.values()),
                 "episodes": self.total_episodes,
                 "sps": round(sps, 1),
                 "uptime": int(time.time() - self.start_time),
@@ -623,6 +736,7 @@ class Hub:
                 "eps": round(agent.epsilon(), 3) if agent and agent.algo == "dqn" else None,
             },
             "envs": [{k: v for k, v in e.__dict__.items() if not k.startswith("_")} for e in self.envs.values()],
+            "modes": self._mode_stats(),
             "level": None if not lvl else {"name": lvl.name, "best_pct": round(lvl.best_pct, 2),
                                            "deaths": lvl.deaths.tolist(), "wins": lvl.wins},
             "charts": {

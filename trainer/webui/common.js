@@ -389,6 +389,30 @@ function envCard(e) {
         ? el("div", { class: "tune" }, `otomatik: ${e.tune_phase}${e.tune_reason ? " — " + e.tune_reason : ""}`) : null) : null);
 }
 
+// Her oyun modunun beyin durumu (per-mode beyinler acikken)
+function renderModeBrains(container, modes) {
+  container.innerHTML = "";
+  if (!modes || !modes.length) {
+    container.append(el("div", { class: "empty" }, "Henuz mod beyini yok."));
+    return;
+  }
+  const rows = modes.map((m) => {
+    const live = m.active ? "on" : "off";
+    return el("tr", { class: live },
+      el("td", { class: "mn" }, m.name),
+      el("td", {}, fmt.num(m.steps)),
+      el("td", {}, fmt.num(m.updates)),
+      el("td", {}, fmt.num(m.episodes)),
+      el("td", {}, m.episodes ? m.avg_pct.toFixed(1) + "%" : "-"),
+      el("td", {}, m.eps != null ? m.eps.toFixed(2) : "-"));
+  });
+  container.append(el("table", { class: "mtable" },
+    el("thead", {}, el("tr", {},
+      el("th", {}, "Mod"), el("th", {}, "Adim"), el("th", {}, "Guncelleme"),
+      el("th", {}, "Bolum"), el("th", {}, "Ort %"), el("th", {}, "e"))),
+    el("tbody", {}, ...rows)));
+}
+
 function renderEnvs(container, envs) {
   container.innerHTML = "";
   if (!envs.length) {

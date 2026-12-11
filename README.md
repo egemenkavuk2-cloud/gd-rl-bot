@@ -96,6 +96,25 @@ Arayüze şifre koymak istersen: `python main.py --token gizli`, sonra adrese `?
 - **Deterministik fizik:** GD 240 tick/s sabit fizikle çalışır, aynı girdi her zaman aynı sonucu verir. Bot
   bölümü bir anlamda ezberler. Bu yüzden öğrenilen model büyük ölçüde o bölüme özeldir.
 
+### Her oyun modu için ayrı beyin (varsayılan)
+
+Küp, gemi, top, UFO, dalga, robot, örümcek ve swing modlarının **her biri kendi ağına, kendi
+optimizer'ına ve kendi gözlem istatistiğine sahip bir beyin** kullanır. Yani:
+
+- Her mod **sıfırdan kendi başına öğrenir**; bir modun verisi diğerini kirletmez.
+- Mod değişince (ör. küp → gemi) eski beyinin o adımdaki geçişi terminal olarak kapatılır ve
+  yeni beyin **temiz bir kare yığınıyla** başlar.
+- Her beyinin kendi adım sayacı, güncelleme sayısı ve ε değeri vardır; panelde
+  **"Mod beyinleri"** tablosunda ayrı ayrı görünür.
+- Model dosyası (`.pt`) bütün beyinleri tek dosyada saklar. Eski (tek beyinli) modeller
+  yüklenirse küp beynine gider, diğer modlar sıfırdan başlar.
+
+Ayarlar → Genel → **"Her oyun modu için ayrı beyin"** kapatılırsa tüm modlar yeniden tek bir ağı
+paylaşır (eski davranış). Kapatmak/yakmak için bir kez **Yeni model** oluşturulması gerekir.
+
+Seyrek modlar (ör. swing) düşük veriyle geldiği için **PPO → "Mod başına rollout"** değeri
+varsayılan olarak 1024'tür: tek bir mod az veriyle de ilk güncellemesini yapabilsin.
+
 ### Yeni özellikler
 - **Oyun içi karar (varsayılan açık):** Trainer ağın bir kopyasını oyuna gönderir, mod kararı kendisi verir
   (C++, karar başına ~1 ms) ve deneyimi beklemeden yollar. Her adımda trainer'a sorma ve cevap bekleme
@@ -159,10 +178,18 @@ python tools/fake_gd.py --seed 1
 ```
 `fake_gd.py` dikenli basit bir küp bölümünü simüle eder ve modla aynı protokolü kullanır.
 
+Mod başına beyin yönlendirmesini tek başına test etmek için (PyTorch gerekmez):
+```bash
+cd trainer && python test_per_mode.py
+```
+Test; gözlemlerin doğru beyine gittiğini, mod değişiminde eski beyine terminal geçiş yazıldığını,
+yeni beyinin temiz kare yığınıyla başladığını ve tek beyinli (eski) davranışın çalıştığını doğrular.
+
 ## Dosyalar
 ```
 mod/        Geode modu (C++): gözlem çıkarma, input, reset/checkpoint, TCP istemci
 trainer/    main.py · hub.py (env + ödül + müfredat) · agents.py (PPO/DQN) · model.py · web.py · webui/
+           test_per_mode.py (mod başına beyin yönlendirme testi, torch gerektirmez)
 tools/      fake_gd.py
 ```
 

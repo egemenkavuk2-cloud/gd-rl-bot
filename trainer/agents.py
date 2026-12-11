@@ -42,6 +42,8 @@ class BaseAgent:
         self.updates = 0
         self.weights_version = 1
         self._blob = (0, b"")
+        # 0 = cfg["rollout_steps"] kullan; mod başına beyinlerde daha küçük eşik konabilir
+        self.min_rollout = 0
         # yapıyı belirleyen ayarlar oluşturma anında sabitlenir (UI'dan değişse bile)
         self.fixed = {k: cfg[k] for k in ("algo", "hidden", "conv_ch", "frame_stack", "n_step", "buffer_size")}
 
@@ -71,6 +73,13 @@ class BaseAgent:
 
     def epsilon(self) -> float:
         return 0.0
+
+    def value(self, obs) -> float:
+        """Gözlemin V(s) değeri (oyun modu değişiminde bootstrap için kullanılır)."""
+        out = self._infer(self.act_model, obs)
+        if self.algo == "dqn":
+            return float(np.asarray(out[0]).reshape(-1).max())
+        return float(np.asarray(out[1]).reshape(-1)[0])
 
     def weights_blob(self) -> tuple[int, bytes]:
         """(sürüm, ikili veri). Format mod/src/nn.hpp ile birebir aynı olmalı."""
@@ -176,7 +185,8 @@ class PPOAgent(BaseAgent):
 
     def learner_step(self):
         c = self.cfg
-        if self.n_pending < c["rollout_steps"]:
+        need = int(self.min_rollout or c["rollout_steps"])
+        if self.n_pending < need:
             time.sleep(0.02)
             return None
         with self.lock:

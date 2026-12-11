@@ -16,6 +16,9 @@ SCHEMA: list[dict] = [
          help="auto: NVIDIA GPU varsa cuda, yoksa cpu."),
     dict(key="autosave_min", group="Genel", label="Otomatik kayıt (dk)", type="int", min=0, max=120, step=1, default=10, live=True,
          help="0 = kapalı. Modeli models/autosave.pt dosyasına kaydeder."),
+    dict(key="per_mode_brains", group="Genel", label="Her oyun modu için ayrı beyin", type="bool", default=True, live=False,
+         help="Küp, gemi, top, UFO, dalga, robot, örümcek ve swing modlarının her biri kendi ağıyla, "
+              "sıfırdan öğrenir; birbirinin verisini karıştırmaz. Kapatırsan tüm modlar tek ağı paylaşır (eski davranış)."),
 
     # ---------------------------------------------------------------- Oyun
     dict(key="auto_tune", group="Oyun", label="Otomatik performans ayarı", type="bool", default=True, live=True,
@@ -74,6 +77,9 @@ SCHEMA: list[dict] = [
     dict(key="mode_explore", group="PPO", label="Seyrek modlarda ekstra keşif", type="float", min=1, max=6, step=0.5, default=3.0, live=True,
          help="Batch'te az görülen oyun modlarının (ör. ship) entropi ağırlığı en fazla bu kadar katına çıkar; 1 = kapalı."),
     dict(key="ent_anneal_steps", group="PPO", label="Entropi azaltma süresi (adım)", type="int", min=0, max=20_000_000, step=50_000, default=2_000_000, live=True),
+    dict(key="mode_rollout", group="PPO", label="Mod başına rollout", type="int", min=256, max=65536, step=256, default=1024, live=True,
+         help="Her modun kendi beyni varken bir güncelleme için toplaması gereken adım. Düşük tutmak seyrek "
+              "modların (ör. swing) çok daha çabuk ilk güncellemesini yapar."),
     dict(key="vf_coef", group="PPO", label="Değer kaybı katsayısı", type="float", min=0.1, max=2, step=0.05, default=0.5, live=True),
     dict(key="rollout_steps", group="PPO", label="Rollout boyutu", type="int", min=256, max=65536, step=256, default=4096, live=True),
     dict(key="epochs", group="PPO", label="Epoch", type="int", min=1, max=20, step=1, default=4, live=True),
