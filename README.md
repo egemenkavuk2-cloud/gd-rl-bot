@@ -179,6 +179,19 @@ PC'de hızlı öğrenmek istiyorsan: **Otomatik performans ayarı** açık kals�
 kendiliğinden 4-8x'e çıkacaktır. Tam sabit 4x istiyorsan otomatik ayarı kapat, elle slider'ı 4.0 yap.
 Telefonda (Termux) otomatik ayar açık kalsın; cihaz zorlanırsa ayarlayıcı kendisi geri çeker.
 
+### Hangi FPS'te sabit tutuyoruz?
+
+Ayarlar → Oyun → **"Hedef FPS"** (otomatik / 30 / 45 / 60 / 75 / 90 / 120). Varsayılan **otomatik** =
+oyunun kendi hedefi (genelde 60 FPS).
+
+Ayarlayıcı bu FPS'i referans alır: gerçek FPS hedefin üstündeyse **oyun hızını (speedhack) artırır**,
+hedefin altına düşerse **hızı azaltıp** oyunu hedefe geri çeker. Yani hedefi 45 seçersen oyun
+kaçınılmaz olarak ~45 FPS'te oturur ve o FPS için oyuna daha çok yer kalır (telefonda özellikle
+faydalı: 60 FPS zorlanan bir telefonda 30-45 hedefi kasmayı ve düşen FPS'i önler).
+
+Oyunun FPS'ini **sert tavanlamak** istersen (FPS 30'a düşsün bile), Geode'nin kendi FPS ayarını kullan;
+bu ayar yalnızca ayarlayıcının hedefini değiştirir, oyunun kare hızını zorlamaz.
+
 ---
 
 ## Obje desteği

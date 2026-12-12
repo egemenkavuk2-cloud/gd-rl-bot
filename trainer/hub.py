@@ -331,7 +331,12 @@ class Hub:
     def _on_perf(self, conn, info: EnvInfo, pf: P.Perf, util: float):
         """Saniyede bir gelen FPS ölçümüyle otomatik ayarı yürüt."""
         c = self.cfg
-        info.fps, info.target_fps = round(pf.fps, 1), round(pf.target_fps, 1)
+        # Hedef FPS: kullanici panelden belirleyebilir (otomatik = oyuncunun kendi hedefi).
+        # Ayarlayici bu degeri referans alir: oyun bu FPS'in altina dusmemeye calisir,
+        # duserse hizi azaltir; ustune cikarsa hizi artirir.
+        tgt = c["target_fps"]
+        target_fps = pf.target_fps if str(tgt) in ("otomatik", "0", "") else float(tgt)
+        info.fps, info.target_fps = round(pf.fps, 1), round(target_fps, 1)
         info.cur_repeat, info.cur_ts = int(pf.repeat), round(pf.timescale, 2)
         info.trainer_load = round(util, 2)
         if not (c["auto_tune"] and c["local_inference"]):
@@ -355,7 +360,7 @@ class Hub:
                 info.tune_reason = "oyun duraklatıldı / arka planda: ölçüm yok sayıldı"
             return
         before = tu.s.phase
-        if tu.feed(pf.fps, pf.target_fps, pf.bot_ms, util, (int(pf.repeat), float(pf.timescale))):
+        if tu.feed(pf.fps, target_fps, pf.bot_ms, util, (int(pf.repeat), float(pf.timescale))):
             r, ts = tu.values
             self.log(f"Env #{info.id} otomatik ayar: aralık {r}, hız {ts:g}x — {tu.s.reason} "
                      f"(FPS {pf.fps:.0f}/{pf.target_fps:.0f}, trainer yükü %{util * 100:.0f})")

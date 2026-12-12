@@ -68,6 +68,7 @@ _install_torch_stub()
 sys.path.insert(0, str(Path(__file__).parent))
 
 import protocol as P  # noqa: E402
+from autotune import AutoTuner  # noqa: E402
 from config import Config  # noqa: E402
 import hub as hubmod  # noqa: E402
 
@@ -218,7 +219,8 @@ def parse_frames(data: bytes):
     return out
 
 
-def run_speed_scenario(user_ts: float, auto_tune: bool, ts_max: float = 10.0):
+def run_speed_scenario(user_ts: float, auto_tune: bool, ts_max: float = 10.0,
+                       target_fps: str = "otomatik", fps: float = 60.0):
     """PERF mesaji gonderip oyuna giden CFG cercevelerindeki hizi dondurur."""
     tmp = Path(tempfile.mkdtemp()) / "settings.json"
     cfg = Config(tmp)
@@ -228,13 +230,14 @@ def run_speed_scenario(user_ts: float, auto_tune: bool, ts_max: float = 10.0):
     cfg["local_inference"] = True
     cfg["max_timescale"] = ts_max
     cfg["min_repeat"] = 2
+    cfg["target_fps"] = target_fps
 
     def fake_make_agent(c, vec_dim, gh, gw):
         return FakeAgent()
 
     hubmod.make_agent = fake_make_agent
     h = hubmod.Hub(cfg)
-    perf = P.build_perf(P.Perf(60.0, 60.0, 1.0, 60.0, 20.0, 1.0, 3, 16.0, False))
+    perf = P.build_perf(P.Perf(fps, 60.0, 1.0, 60.0, 20.0, 1.0, 3, 16.0, False))
     # yerel cikarimda oldugunu bildiren bir gozlem (action dolu -> local=True) + olcum
     obs = P.Obs(dead=False, win=False, holding=False, practice=False, x=10.0, y=0.0,
                 level_length=1000.0, percent=1.0, cp_count=0, cp_x=0.0,
@@ -245,9 +248,11 @@ def run_speed_scenario(user_ts: float, auto_tune: bool, ts_max: float = 10.0):
               wire(P.MSG_PERF, perf)]
     sock = FakeSocket(frames)
     eid = 1
-    h.envs[eid] = hubmod.EnvInfo(eid, "test")
+    info = hubmod.EnvInfo(eid, "test")
+    h.envs[eid] = info
     h._env_thread(eid, sock)
-    return [P.parse_cfg(pl) for t, pl in parse_frames(b"".join(sock.sent)) if t == P.MSG_CFG]
+    cfgs = [P.parse_cfg(pl) for t, pl in parse_frames(b"".join(sock.sent)) if t == P.MSG_CFG]
+    return cfgs, h, info
 
 def check(cond: bool, msg: str):
     if not cond:
@@ -297,18 +302,40 @@ def main() -> int:
     print("senaryo 4: oyun hizi (speedhack) ayarlarinin gonderilmesi")
     # Otomatik performans ayari ACIKKEN: ayarlayici 1.0x'ten baslar ve kendi kararini verir;
     # elle secilen "Oyun hizi" degeri yok sayilir (kullanici karari).
-    cfgs = run_speed_scenario(user_ts=4.0, auto_tune=True)
+    cfgs, _, _ = run_speed_scenario(user_ts=4.0, auto_tune=True)
     check(len(cfgs) >= 2, f"oyuna CFG gonderildi ({len(cfgs)} adet)")
     check(all(abs(c["timescale"] - 1.0) < 1e-3 for c in cfgs),
           f"otomatik ayar acikken elle hiz yok sayiliyor, ayarlayici 1.0x'ten basliyor "
           f"({[c['timescale'] for c in cfgs]})")
     # Otomatik performans ayari KAPALIYKEN: elle secilen hiz birebir gonderilir.
-    cfgs2 = run_speed_scenario(user_ts=2.5, auto_tune=False)
+    cfgs2, _, _ = run_speed_scenario(user_ts=2.5, auto_tune=False)
     check(all(abs(c["timescale"] - 2.5) < 1e-3 for c in cfgs2),
           f"otomatik ayar kapaliyken elle hiz 2.5 gonderiliyor "
           f"({[c['timescale'] for c in cfgs2]})")
     # Oyun hedefi uygulamadiysa (oyun 1x'te kaldi) ayar yeniden gonderilir.
     check(len(cfgs2) >= 2, f"oyun hedefi uygulamadiysa ayar tekrar gonderildi ({len(cfgs2)} CFG)")
+
+    print("senaryo 5: hedef FPS ayari")
+    # a) Ayarlayici kullanici secen hedefi referans alir: 46 FPS / hedef 45 -> rahat -> hiz artar.
+    tu45 = AutoTuner(2, 10.0)
+    for i in range(8):
+        tu45.feed(46.0, 45.0, 1.0, 0.1, tu45.values, now=1000.0 + i)
+    check(tu45.values[1] > 1.0,
+          f"hedef 45 iken 46 FPS rahat sayildi ve oyun hizi artirildi ({tu45.values})")
+    # b) Ayni olcum, hedef 60 iken kasma sayilir: hiz artmaz, karar araligi buyutulur.
+    tu60 = AutoTuner(2, 10.0)
+    for i in range(8):
+        tu60.feed(46.0, 60.0, 1.0, 0.1, tu60.values, now=1000.0 + i)
+    check(tu60.values[1] == 1.0,
+          f"hedef 60 iken 46 FPS kasma sayildi, hiz artirilmadi ({tu60.values})")
+    # c) Hub ayari paneldeki hedefi gercekten kullanir (mod 60 FPS bildiriyor olsa bile).
+    _, _, i45 = run_speed_scenario(user_ts=4.0, auto_tune=True, target_fps="45", fps=46.0)
+    check(abs(i45.target_fps - 45.0) < 1e-3,
+          f"hub hedef FPS 45'i kullaniyor (bildirilen: {i45.target_fps})")
+    _, _, iauto = run_speed_scenario(user_ts=4.0, auto_tune=True, target_fps="otomatik", fps=46.0)
+    check(abs(iauto.target_fps - 60.0) < 1e-3,
+          f"otomatik secimde oyuncunun kendi hedefi (60) kullaniliyor "
+          f"(bildirilen: {iauto.target_fps})")
 
     print("TUM TESTLER GECTI")
     return 0

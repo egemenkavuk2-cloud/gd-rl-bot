@@ -21,6 +21,12 @@ SCHEMA: list[dict] = [
               "sıfırdan öğrenir; birbirinin verisini karıştırmaz. Kapatırsan tüm modlar tek ağı paylaşır (eski davranış)."),
 
     # ---------------------------------------------------------------- Oyun
+    dict(key="target_fps", group="Oyun", label="Hedef FPS", type="choice",
+         choices=["otomatik", "30", "45", "60", "75", "90", "120"], default="otomatik", live=True,
+         help="Otomatik performans ayarı oyunu bu FPS'in altına düşürmemeye çalışır: "
+              "hedefi tutturmak için oyun hızını (speedhack) düşürür, hedefin üstüne çıkarsa hızı artırır. "
+              "Otomatik = oyuncunun kendi hedefi (genelde 60). Örn. 45 seçersen oyun ~45 FPS'te "
+              "sabitlenir ve o hız için daha çok yer kalır."),
     dict(key="auto_tune", group="Oyun", label="Otomatik performans ayarı", type="bool", default=True, live=True,
          help="Her cihaz için FPS'i ölçer; kasmayacak en hassas karar aralığını ve en yüksek oyun hızını kendisi bulur, "
               "bölüm boyunca izler. İlk bağlantıda ~1 dk kalibre eder, sonra cihazı hatırlar. Oyun içi karar açıkken çalışır."),
