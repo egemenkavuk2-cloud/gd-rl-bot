@@ -255,6 +255,82 @@ class Hub:
                         "time": time.strftime("%d.%m %H:%M", time.localtime(p.stat().st_mtime))})
         return out
 
+    # ---------------------------------------------------------------- model silme
+    def delete_model(self, name: str) -> str:
+        """Kayitli model dosyasini sil (models/<ad>.pt)."""
+        name = "".join(ch for ch in str(name) if ch.isalnum() or ch in "-_")
+        if not name:
+            raise RuntimeError("Geçersiz model adı")
+        path = MODELS_DIR / f"{name}.pt"
+        if not path.exists():
+            raise RuntimeError(f"Model bulunamadı: {name}")
+        path.unlink()
+        self.log(f"Model silindi: {path.name}")
+        return path.name
+
+    # ---------------------------------------------------------------- mod basina beyin profilleri
+    MODE_SLUGS = ["kup", "gemi", "top", "ufo", "dalga", "robot", "orumcek", "swing"]
+
+    def _profile_file(self, mode: int) -> Path:
+        return MODELS_DIR / "beyinler" / f"{self.MODE_SLUGS[mode]}.pt"
+
+    def list_profiles(self) -> list[dict]:
+        """Her oyun modunun beyin profili (kayitli mi, ne zaman)."""
+        out = []
+        for m in range(len(self.MODES)):
+            p = self._profile_file(m)
+            exists = p.exists()
+            out.append({"mode": m, "name": self.MODES[m], "slug": self.MODE_SLUGS[m],
+                        "exists": exists,
+                        "size_mb": round(p.stat().st_size / 1e6, 2) if exists else 0.0,
+                        "time": time.strftime("%d.%m %H:%M", time.localtime(p.stat().st_mtime)) if exists else ""})
+        return out
+
+    def save_profile(self, mode: int) -> str:
+        """Bu oyun modunun beynini ayri bir dosyaya kaydet (models/beyinler/<mod>.pt)."""
+        key = self._key(mode)
+        agent = self.agents.get(key)
+        if agent is None:
+            raise RuntimeError(f"{self.MODES[mode]} beyini henüz yok (önce o moda gir)")
+        p = self._profile_file(mode)
+        p.parent.mkdir(parents=True, exist_ok=True)
+        torch.save({"kind": "beyin-profili", "mode": mode, "meta": agent.meta(),
+                    "dims": self.agent_dims.get(key) or self.dims,
+                    "fs": int(agent.fixed.get("frame_stack", 1)),
+                    "state": agent.state_dict()}, p)
+        self.log(f"{self.MODES[mode]} beyini kaydedildi: models/beyinler/{p.name}")
+        return p.name
+
+    def load_profile(self, mode: int) -> str:
+        """Kayitli beyin profilini bu oyun modunun beynine yukle."""
+        p = self._profile_file(mode)
+        if not p.exists():
+            raise RuntimeError(f"Profil yok: models/beyinler/{p.name}")
+        ck = torch.load(p, map_location="cpu", weights_only=False)
+        key = self._key(mode)
+        agent = self.agents.get(key)
+        dims = tuple(ck["dims"])
+        if agent is None:
+            agent = make_agent(self.cfg, *dims)
+            agent.fixed["frame_stack"] = int(ck.get("fs", agent.fixed.get("frame_stack", 1)))
+            self._tune_agent(agent)
+            self.agents[key] = agent
+            self.agent_dims[key] = dims
+        elif tuple(self.agent_dims.get(key) or ()) != dims:
+            raise RuntimeError("Profil bu beyinle uyuşmuyor (gözlem boyutu farklı)")
+        agent.load_state_dict(ck["state"])
+        self.log(f"{self.MODES[mode]} beyini yüklendi: models/beyinler/{p.name}")
+        return p.name
+
+    def delete_profile(self, mode: int) -> str:
+        """Kayitli beyin profilini sil."""
+        p = self._profile_file(mode)
+        if not p.exists():
+            raise RuntimeError(f"Profil yok: models/beyinler/{p.name}")
+        p.unlink()
+        self.log(f"{self.MODES[mode]} beyin profili silindi")
+        return p.name
+
     # ------------------------------------------------------------------ öğrenen
     def _learner_loop(self):
         # öğrenme düşük öncelikte: aynı telefonda GD'nin FPS'i güncelleme sırasında daha az düşer
@@ -706,9 +782,11 @@ class Hub:
         by_mode: dict[int, list] = defaultdict(list)
         for e in self.episodes:
             by_mode[int(e.get("mode", 0))].append(e)
+        profs = {p["mode"]: p for p in self.list_profiles()}
         out = []
         for m in range(len(self.MODES)):
             agent = self.agents.get(self._key(m))
+            prof = profs.get(m, {})
             eps = by_mode.get(m, [])
             pcts = [e["pct"] for e in eps]
             out.append({
@@ -722,6 +800,8 @@ class Hub:
                 "best_pct": round(float(np.max(pcts)), 1) if pcts else 0.0,
                 "eps": round(agent.epsilon(), 3) if agent and agent.algo == "dqn" else None,
                 "active": agent is not None,
+                "profile_exists": bool(prof.get("exists")),
+                "profile_time": prof.get("time", ""),
             })
         return out
 

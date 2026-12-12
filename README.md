@@ -194,6 +194,31 @@ bu ayar yalnızca ayarlayıcının hedefini değiştirir, oyunun kare hızını 
 
 ---
 
+## Modeller ve beyin profilleri
+
+### Model silme
+Panelde **Model** sekmesinde her kayıtlı modelin yanında **Sil** butonu var (onay ister, geri alınamaz).
+Terminalden de silinebilir:
+
+    cd trainer
+    rm models/*.pt            # tum modeller
+    rm models/autosave.pt     # sadece otomatik kayit
+    rm models/beyinler/*.pt   # mod beyin profilleri
+
+**Otomatik kayıt** (models/autosave.pt) "Otomatik kayıt (dk)" ayarı sayesinde düzenli yazılır;
+silersen bir sonraki otomatik kayıtta yeniden oluşur.
+
+### Her oyun modu için ayrı beyin profili
+"Mod beyinleri" tablosunda her modun satırında **Kaydet / Yükle / Sil** butonları var.
+Bunlar o modun beynini tek başına bir dosyaya yazar:
+
+    models/beyinler/kup.pt      (Küp)
+    models/beyinler/gemi.pt     (Gemi)
+    models/beyinler/top.pt      ... vb.
+
+Böylece sadece Gemi modunun beynini yedekleyip yükleyebilirsin; tüm modelli kaydetmek zorunda kalmazsın.
+Profil yüklenirken gözlem boyutu aynı olmalıdır (aksi hâlde "profil bu beyinle uyuşmuyor" hatası verir).
+
 ## Obje desteği
 | Grup | Bot ne görüyor |
 |---|---|

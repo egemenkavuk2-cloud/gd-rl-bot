@@ -342,6 +342,22 @@ def main() -> int:
           f"otomatik secimde oyuncunun kendi hedefi (60) kullaniliyor "
           f"(bildirilen: {iauto.target_fps})")
 
+    print("senaryo 6: model silme ve mod basina beyin profilleri")
+    md = hubmod.MODELS_DIR
+    md.mkdir(parents=True, exist_ok=True)
+    (md / "eski.pt").write_bytes(b"x")
+    h.delete_model("eski")
+    check(not (md / "eski.pt").exists(), "model dosyasi silindi")
+    try:
+        h.delete_model("olmayan")
+        check(False, "olmayan model silinmemeliydi")
+    except RuntimeError:
+        check(True, "olmayan model icin anlamli hata verildi")
+    profs = h.list_profiles()
+    check(len(profs) == 8, f"8 mod profili listelendi (bulunan: {len(profs)})")
+    check([p["slug"] for p in profs][:2] == ["kup", "gemi"], "profil adlari dogru (kup, gemi, ...)")
+    check(all(not p["exists"] for p in profs), "henuz kayitli beyin profili yok")
+
     print("TUM TESTLER GECTI")
     return 0
 

@@ -114,6 +114,17 @@ def make_handler(hub, token: str | None):
                     if cmd == "new_model":
                         hub.new_model()
                         return self._json({"ok": True})
+                    if cmd == "delete_model":
+                        return self._json({"ok": True, "name": hub.delete_model(data.get("name") or "")})
+                    if cmd == "save_profile":
+                        m = int(data.get("mode", 0))
+                        return self._json({"ok": True, "name": hub.save_profile(m)})
+                    if cmd == "load_profile":
+                        m = int(data.get("mode", 0))
+                        return self._json({"ok": True, "name": hub.load_profile(m)})
+                    if cmd == "delete_profile":
+                        m = int(data.get("mode", 0))
+                        return self._json({"ok": True, "name": hub.delete_profile(m)})
                     if cmd == "reset_defaults":
                         before = {k: hub.cfg.get(k) for k in ("algo", "hidden", "conv_ch", "frame_stack", "n_step", "buffer_size")}
                         hub.cfg.reset()

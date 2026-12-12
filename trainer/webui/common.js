@@ -77,6 +77,39 @@ async function newModel() {
   catch (e) { toast(e.message, true); }
 }
 
+// ---------------------------------------------------------------- model silme / beyin profilleri
+async function deleteModel(name) {
+  if (!confirm("'" + name + "' silinsin mi? Bu işlem geri alınamaz.")) return;
+  try {
+    await api("/api/control", { cmd: "delete_model", name });
+    toast("Silindi: " + name);
+    refreshModels(); poll();
+  } catch (e) { toast(e.message, true); }
+}
+async function saveProfile(mode, name) {
+  try {
+    await api("/api/control", { cmd: "save_profile", mode });
+    toast(name + " beyini kaydedildi");
+    poll();
+  } catch (e) { toast(e.message, true); }
+}
+async function loadProfile(mode, name) {
+  if (!confirm(name + " beyin profili yüklensin mi?")) return;
+  try {
+    await api("/api/control", { cmd: "load_profile", mode });
+    toast(name + " beyini yüklendi");
+    poll();
+  } catch (e) { toast(e.message, true); }
+}
+async function deleteProfile(mode, name) {
+  if (!confirm(name + " beyin profili silinsin mi?")) return;
+  try {
+    await api("/api/control", { cmd: "delete_profile", mode });
+    toast(name + " profili silindi");
+    poll();
+  } catch (e) { toast(e.message, true); }
+}
+
 // ---------------------------------------------------------------- ayar formu
 let SCHEMA = [];
 const cfgInputs = {};          // key -> {set(v)}
@@ -404,12 +437,18 @@ function renderModeBrains(container, modes) {
       el("td", {}, fmt.num(m.updates)),
       el("td", {}, fmt.num(m.episodes)),
       el("td", {}, m.episodes ? m.avg_pct.toFixed(1) + "%" : "-"),
-      el("td", {}, m.eps != null ? m.eps.toFixed(2) : "-"));
+      el("td", {}, m.eps != null ? m.eps.toFixed(2) : "-"),
+      el("td", {}, el("button", { class: "btn small", type: "button", onclick: () => saveProfile(m.mode, m.name) }, "Kaydet"),
+        el("button", { class: "btn small", type: "button", onclick: () => loadProfile(m.mode, m.name) }, "Yükle"),
+        m.profile_exists
+          ? el("button", { class: "btn small danger", type: "button", onclick: () => deleteProfile(m.mode, m.name) }, "Sil")
+          : null,
+        m.profile_exists ? el("small", {}, " " + m.profile_time) : null));
   });
   container.append(el("table", { class: "mtable" },
     el("thead", {}, el("tr", {},
       el("th", {}, "Mod"), el("th", {}, "Adim"), el("th", {}, "Guncelleme"),
-      el("th", {}, "Bolum"), el("th", {}, "Ort %"), el("th", {}, "e"))),
+      el("th", {}, "Bolum"), el("th", {}, "Ort %"), el("th", {}, "e"), el("th", {}, "Beyin profili"))),
     el("tbody", {}, ...rows)));
 }
 
@@ -438,7 +477,8 @@ async function refreshModels(container) {
   for (const m of list) {
     container.append(el("div", { class: "model" },
       el("div", {}, el("b", {}, m.name), el("small", {}, ` ${m.size_mb} MB · ${m.time}`)),
-      el("button", { class: "btn small", type: "button", onclick: () => loadModel(m.name) }, "Yükle")));
+      el("button", { class: "btn small", type: "button", onclick: () => loadModel(m.name) }, "Yükle"),
+      el("button", { class: "btn small danger", type: "button", onclick: () => deleteModel(m.name) }, "Sil")));
   }
 }
 
