@@ -72,6 +72,11 @@ from autotune import AutoTuner  # noqa: E402
 from config import Config  # noqa: E402
 import hub as hubmod  # noqa: E402
 
+# Test, kullanicinin gercek models/autosave.pt dosyasini yuklemeye calismasin:
+# kayitli modelin gozlem boyutu (404) sahte ortamin boyutuyla (20) uyusmaz ve
+# test guvenli sekilde "Gozlem boyutu uyusmuyor" hatasina duserdi.
+hubmod.MODELS_DIR = Path(tempfile.mkdtemp()) / "models"
+
 GH, GW = 24, 32
 FS = 2
 
