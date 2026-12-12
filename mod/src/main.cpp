@@ -244,7 +244,10 @@ void sendPerf() {
     w.put<float>(static_cast<float>(g.perfBotMs / sec));                                      // bot ms / saniye
     w.put<float>(static_cast<float>(g.perfTicks / sec));                                      // fizik adımı / saniye
     w.put<float>(static_cast<float>(g.perfDecisions / sec));                                  // karar / saniye
-    w.put<float>(g.timescale);
+    // Oyunun GERCEK kullandigi zaman olcegi (hedef degil): GD bilesen reset'te olcegi 1x'e
+    // dondurebiliyor; trainer'a hedefi raporlersek ayarlayici yanlis bilgi alir ve hiz
+    // oyunda hic uygulanmiyor sanilir. Bu yuzden scheduler'dan okuyoruz.
+    w.put<float>(CCDirector::get()->getScheduler()->getTimeScale());
     w.put<uint16_t>(static_cast<uint16_t>(g.repeat));
     w.put<float>(static_cast<float>(g.perfWorstFrameMs));                                     // en uzun kare (takılma)
     w.put<uint8_t>(g.fastApplied ? 1 : 0);
@@ -753,6 +756,15 @@ class $modify(RLPlayLayer, PlayLayer) {
             CCDirector::get()->getScheduler()->setTimeScale(g.timescale);
             if (g.practice != m_isPracticeMode) this->togglePracticeMode(g.practice);
             applyRenderMode();
+        }
+        // Speedhack (zaman olcegi): oyun seviye yeniden baslatmada veya pause/resume'da
+        // scheduler olcegini 1x'e donebiliyor. Hedef olcegi her karede koruyoruz,
+        // yoksa hiz bir anda 1x'e dusuyor ve "hizhack calismiyor" gibi gorunuyor.
+        {
+            auto* sch = CCDirector::get()->getScheduler();
+            if (std::fabs(sch->getTimeScale() - g.timescale) > 1e-3f) {
+                sch->setTimeScale(g.timescale);
+            }
         }
 
         // Ölüm/bitiş: terminal gözlemi gönder, trainer'dan reset bekle (bölüm başına bir kez)

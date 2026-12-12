@@ -336,14 +336,10 @@ class Hub:
         info.trainer_load = round(util, 2)
         if not (c["auto_tune"] and c["local_inference"]):
             info.tune_phase, info.tune_reason = "kapalı", ""
+            self._reapply(conn, info, pf)
             return
         if info._tuner is None:
-            info._tuner = AutoTuner(c["min_repeat"], c["max_timescale"])
-            mem = self.tune_memory.get(info._tune_key)
-            if mem:  # bu cihaz daha önce kalibre edildi: oradan başla
-                info._tuner.s.repeat = max(c["min_repeat"], mem[0])
-                info._tuner.s.timescale = min(c["max_timescale"], mem[1])
-                info._tuner.s.reason = "önceki ayardan devam"
+            self._init_tuner(info)
             self._send_cfg(conn, info)
             return
         tu = info._tuner
@@ -369,6 +365,37 @@ class Hub:
             if before != "sabit":
                 self.log(f"Env #{info.id} kalibrasyon bitti: aralık {tu.values[0]}, hız {tu.values[1]:g}x")
         info.tune_phase, info.tune_reason = tu.s.phase, tu.s.reason
+        self._reapply(conn, info, pf)
+
+    def _init_tuner(self, info: EnvInfo):
+        """Bu cihaz icin otomatik ayarlayiciyi kur (baglanirken ya da ilk olcumde).
+
+        Ayarlayici elle secilen "Oyun hizi" degerini kullanmaz: 1.0x'ten baslar ve cihazin
+        izin verdigi en yuksek hiza kendisi cikar. (Kullanicinin karari.)
+        """
+        if info._tuner is not None:
+            return
+        c = self.cfg
+        if not (c["auto_tune"] and c["local_inference"]):
+            return
+        info._tuner = AutoTuner(c["min_repeat"], c["max_timescale"])
+        mem = self.tune_memory.get(info._tune_key)
+        if mem:  # bu cihaz daha önce kalibre edildi: oradan başla
+            info._tuner.s.repeat = max(c["min_repeat"], mem[0])
+            info._tuner.s.timescale = min(c["max_timescale"], mem[1])
+            info._tuner.s.reason = "önceki ayardan devam"
+
+    def _reapply(self, conn, info: EnvInfo, pf: P.Perf):
+        """Oyunun GERCEK kullandigi hiz/ayar hedefle uyusmuyorsa ayari yeniden gonder.
+
+        GD bilesen yeniden baslatildiginda veya oyun duraklatildiginda zaman olcegi 1x'e
+        donuyor; mod ayari yalnizca yeni CFG geldiginde uyguladigi icin "4x yaziyor ama
+        oyunda 1x" durumu olusuyordu. Artik her saniye kontrol edip fark varsa tekrar gonderiyoruz.
+        """
+        want_r, want_ts = self._effective(info)
+        if abs(float(pf.timescale) - want_ts) > 0.05 or int(pf.repeat) != want_r:
+            info.tune_reason = "ayar yeniden gonderildi (oyun hedefi uygulamadi)"
+            self._send_cfg(conn, info)
 
     def _choose_start(self, ls: LevelStats, cps: list, length: float, visits: dict, drop: int):
         """Hangi checkpoint'ten başlansın? (mode, drop_index, target, start_pct)"""
@@ -416,6 +443,7 @@ class Hub:
             info.best_pct = ls.best_pct
             self.log(f"Env #{eid} bağlandı: {h.platform} — '{h.level_name}' (id {h.level_id}) {info.addr}")
             info._tune_key = f"{h.platform}|{info.addr.split(':')[0]}"
+            self._init_tuner(info)   # otomatik ayar aciksa elle hiz degil, ayarlayici degeri gonderilir
             self._send_cfg(conn, info)
             self._run_episodes(eid, conn, info, ls)
         except (P.ConnClosed, ConnectionError, OSError):

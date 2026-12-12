@@ -158,6 +158,29 @@ varsayılan olarak 1024'tür: tek bir mod az veriyle de ilk güncellemesini yapa
 
 ---
 
+## Oyun hızı (speedhack)
+
+İki ayrı ayar var, hangisinin geçerli olduğu **Otomatik performans ayarı** seçeneğine bağlı:
+
+| Durum | Hangi değer uygulanır |
+|---|---|
+| **Otomatik performans ayarı AÇIK** (varsayılan) | Ayarlayıcı 1.0x'ten başlar, cihaz rahatça yetiyorsa **Otomatik: en yüksek oyun hızı** değerine kadar (PC'de 10x, telefonda 4x) kendisi çıkar. Elle seçilen **Oyun hızı (elle)** bu modda yok sayılır. |
+| **Otomatik performans ayarı KAPALI** | **Oyun hızı (elle)** slider'ı birebir uygulanır (0.25x - 30x). Sabit hız istiyorsan bu seçeneği kapat. |
+
+Hız artık "yazıyor ama oyunda olmuyor" durumuna düşmez:
+
+- Mod zaman ölçeğini (scheduler time scale) **her karede** korur. GD bölümü yeniden başlattığında
+  veya oyunu duraklattığında ölçeği 1x'e düşürüyordu; eskiden hız kalıcı olarak ölüyordu.
+- Mod artık trainer'a **gerçek** kullandığı hızı raporluyor (hedefi değil). Böylece ayarlayıcı gerçeği görüyor.
+- Trainer her saniye oyunun hızını kontrol ediyor; hedef uygulanmamışsa ayarı **yeniden gönderiyor**
+  (panelde "ayar yeniden gönderildi (oyun hedefi uygulamadı)" yazar).
+
+PC'de hızlı öğrenmek istiyorsan: **Otomatik performans ayarı** açık kalsın, bot 1x'ten başlayıp
+kendiliğinden 4-8x'e çıkacaktır. Tam sabit 4x istiyorsan otomatik ayarı kapat, elle slider'ı 4.0 yap.
+Telefonda (Termux) otomatik ayar açık kalsın; cihaz zorlanırsa ayarlayıcı kendisi geri çeker.
+
+---
+
 ## Obje desteği
 | Grup | Bot ne görüyor |
 |---|---|
