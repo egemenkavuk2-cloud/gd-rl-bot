@@ -137,11 +137,12 @@ function stepDecimals(step) {
 
 function buildField(s, cfg, opts) {
   const v = cfg[s.key];
-  const row = el("div", { class: "field" + (s.live ? "" : " restart"), "data-key": s.key });
+  const isBool = s.type === "bool";
+  const row = el("div", { class: "field" + (isBool ? " boolfield" : "") + (s.live ? "" : " restart"), "data-key": s.key });
   const label = el("label", {}, s.label, s.live ? null : el("span", { class: "tag", title: "Yeni model gerektirir" }, "yeni model"));
   row.append(label);
   let ctl;
-  if (s.type === "bool") {
+  if (isBool) {
     const cb = el("input", { type: "checkbox", class: "switch" });
     cb.checked = !!v;
     cb.addEventListener("change", () => queueCfg(s.key, cb.checked));
@@ -189,7 +190,16 @@ function buildField(s, cfg, opts) {
     };
   }
   row.append(ctl);
-  if (s.help) row.append(el("div", { class: "help" }, s.help));
+  if (s.help) {
+    // telefonda yardim metni katlanir: liste cok uzun olmasin
+    if (opts.foldHelp) {
+      const box = el("details", { class: "helpbox" }, el("summary", {}, "Bilgi"));
+      box.append(el("div", { class: "help" }, s.help));
+      row.append(box);
+    } else {
+      row.append(el("div", { class: "help" }, s.help));
+    }
+  }
   return row;
 }
 
@@ -398,8 +408,7 @@ function envCard(e) {
   const statusCls = { "eğitim": "ok", "değerlendirme": "info", "duraklatıldı": "warn" }[e.status] || "warn";
   return el("div", { class: "env" },
     el("div", { class: "env-head" },
-      el("span", { class: "plat" }, e.platform === "Android" ? "📱" : e.platform === "Windows" ? "🖥️" : "🎮"),
-      el("b", {}, `#${e.id} ${e.platform}`),
+      el("b", {}, "#" + e.id + " · " + e.platform),
       e.local ? el("span", { class: "pill info", title: "Karar oyunun içinde veriliyor" }, `yerel v${e.weights_ver}`) : null,
       el("span", { class: "pill " + statusCls }, e.status)),
     el("div", { class: "env-level", title: e.level }, e.level),
@@ -423,12 +432,37 @@ function envCard(e) {
 }
 
 // Her oyun modunun beyin durumu (per-mode beyinler acikken)
-function renderModeBrains(container, modes) {
+function renderModeBrains(container, modes, opts = {}) {
   container.innerHTML = "";
   if (!modes || !modes.length) {
-    container.append(el("div", { class: "empty" }, "Henuz mod beyini yok."));
+    container.append(el("div", { class: "empty" }, "Henüz mod beyini yok."));
     return;
   }
+  // telefonda tablo yerine kart listesi (7 sutun telefona sigmaz)
+  if (opts.cards) {
+    const box = el("div", { class: "braincards" });
+    for (const m of modes) {
+      box.append(el("div", { class: "braincard" + (m.active ? "" : " off") },
+        el("div", { class: "bc-head" }, el("b", {}, m.name),
+          el("span", { class: "pill " + (m.active ? "ok" : "warn") }, m.active ? "aktif" : "bekliyor")),
+        el("div", { class: "bc-stats" },
+          el("span", {}, "adım " + fmt.num(m.steps)),
+          el("span", {}, "günc. " + fmt.num(m.updates)),
+          el("span", {}, "bölüm " + fmt.num(m.episodes)),
+          el("span", {}, m.episodes ? "ort %" + m.avg_pct.toFixed(1) : "ort %–"),
+          m.eps != null ? el("span", {}, "ε " + m.eps.toFixed(2)) : null),
+        el("div", { class: "bc-acts" },
+          el("button", { class: "btn small", type: "button", onclick: () => saveProfile(m.mode, m.name) }, "Kaydet"),
+          el("button", { class: "btn small", type: "button", onclick: () => loadProfile(m.mode, m.name) }, "Yükle"),
+          m.profile_exists
+            ? el("button", { class: "btn small danger", type: "button", onclick: () => deleteProfile(m.mode, m.name) }, "Sil")
+            : null),
+        m.profile_exists ? el("div", { class: "hint", style: "margin-top:7px" }, "Profil kayıtlı: " + m.profile_time) : null));
+    }
+    container.append(box);
+    return;
+  }
+  const hasEps = modes.some((m) => m.eps != null);
   const rows = modes.map((m) => {
     const live = m.active ? "on" : "off";
     return el("tr", { class: live },
@@ -437,18 +471,20 @@ function renderModeBrains(container, modes) {
       el("td", {}, fmt.num(m.updates)),
       el("td", {}, fmt.num(m.episodes)),
       el("td", {}, m.episodes ? m.avg_pct.toFixed(1) + "%" : "-"),
-      el("td", {}, m.eps != null ? m.eps.toFixed(2) : "-"),
-      el("td", {}, el("button", { class: "btn small", type: "button", onclick: () => saveProfile(m.mode, m.name) }, "Kaydet"),
+      hasEps ? el("td", {}, m.eps != null ? m.eps.toFixed(2) : "-") : null,
+      el("td", { class: "acts" },
+        el("button", { class: "btn small", type: "button", onclick: () => saveProfile(m.mode, m.name) }, "Kaydet"),
         el("button", { class: "btn small", type: "button", onclick: () => loadProfile(m.mode, m.name) }, "Yükle"),
         m.profile_exists
           ? el("button", { class: "btn small danger", type: "button", onclick: () => deleteProfile(m.mode, m.name) }, "Sil")
           : null,
-        m.profile_exists ? el("small", {}, " " + m.profile_time) : null));
+        m.profile_exists ? el("small", {}, m.profile_time) : null));
   });
   container.append(el("table", { class: "mtable" },
     el("thead", {}, el("tr", {},
       el("th", {}, "Mod"), el("th", {}, "Adim"), el("th", {}, "Guncelleme"),
-      el("th", {}, "Bolum"), el("th", {}, "Ort %"), el("th", {}, "e"), el("th", {}, "Beyin profili"))),
+      el("th", {}, "Bolum"), el("th", {}, "Ort %"), hasEps ? el("th", {}, "e") : null,
+      el("th", {}, "Beyin profili"))),
     el("tbody", {}, ...rows)));
 }
 
@@ -476,9 +512,10 @@ async function refreshModels(container) {
   if (!list.length) container.append(el("div", { class: "empty" }, "Kayıtlı model yok"));
   for (const m of list) {
     container.append(el("div", { class: "model" },
-      el("div", {}, el("b", {}, m.name), el("small", {}, ` ${m.size_mb} MB · ${m.time}`)),
-      el("button", { class: "btn small", type: "button", onclick: () => loadModel(m.name) }, "Yükle"),
-      el("button", { class: "btn small danger", type: "button", onclick: () => deleteModel(m.name) }, "Sil")));
+      el("div", {}, el("b", {}, m.name), el("small", {}, m.size_mb + " MB · " + m.time)),
+      el("div", { class: "acts" },
+        el("button", { class: "btn small", type: "button", onclick: () => loadModel(m.name) }, "Yükle"),
+        el("button", { class: "btn small danger", type: "button", onclick: () => deleteModel(m.name) }, "Sil"))));
   }
 }
 

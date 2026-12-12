@@ -3,158 +3,124 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#0d1016">
+<meta name="theme-color" content="#090c12">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <title>GD RL Bot</title>
+<link rel="stylesheet" href="/static/theme.css">
 <style>
-:root {
-  --bg: #0d1016; --panel: #161b25; --panel2: #1d2433; --line: #283044; --grid: #232b3c;
-  --text: #e8edf6; --muted: #8b95ab; --accent: #8bf44a; --accent2: #3cc7ff; --danger: #ff5a6e; --warn: #ffb547;
-  --tabh: 64px;
-}
-* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-html, body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.4 system-ui, -apple-system, Roboto, sans-serif; }
+/* ---- telefon yerlesimi ---- */
+:root { --tabh: 68px; }
+
 body { padding-bottom: calc(var(--tabh) + env(safe-area-inset-bottom)); }
-body.offline .top::after { content: "Trainer'a ulaşılamıyor"; display: block; background: var(--danger); color: #fff;
-  text-align: center; font-size: 13px; padding: 4px; margin: 8px -14px -10px; }
+body.offline .mtop::after {
+  content: "Trainer'a ulaşılamıyor"; display: block; margin: 10px -14px -10px;
+  background: rgba(244, 82, 107, .16); color: var(--danger);
+  text-align: center; font-size: 13px; padding: 6px;
+}
 
-.top { position: sticky; top: 0; z-index: 5; background: rgba(13,16,22,.94); backdrop-filter: blur(8px);
-  padding: calc(10px + env(safe-area-inset-top)) 14px 10px; border-bottom: 1px solid var(--line); }
-.top-row { display: flex; align-items: center; gap: 10px; }
-.cube { width: 20px; height: 20px; border-radius: 4px; background: linear-gradient(135deg, var(--accent), var(--accent2)); }
-.top h1 { font-size: 17px; margin: 0; font-weight: 800; }
-.mode-pill { margin-left: auto; font-size: 13px; font-weight: 800; padding: 5px 12px; border-radius: 20px; }
-.mode-pill.train { background: var(--accent); color: #0b1a03; }
-.mode-pill.eval { background: var(--accent2); color: #03141d; }
-.mode-pill.pause { background: var(--warn); color: #241600; }
-.kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-top: 10px; }
-.kpi { background: var(--panel); border-radius: 10px; padding: 7px 8px; text-align: center; }
-.kpi b { display: block; font: 700 17px/1.2 ui-monospace, Menlo, monospace; }
-.kpi span { font-size: 11px; color: var(--muted); }
-.kpi.hl b { color: var(--accent); }
+.mtop {
+  position: sticky; top: 0; z-index: 20;
+  padding: calc(10px + env(safe-area-inset-top)) 14px 12px;
+  background: rgba(9, 12, 18, .92); backdrop-filter: blur(12px);
+  border-bottom: 1px solid var(--border);
+}
+.mtop-row { display: flex; align-items: center; gap: 10px; }
+.mtop h1 { margin: 0; font-size: 16px; font-weight: 700; letter-spacing: .2px; }
+.mtop .dot { margin-left: 2px; }
+.modepill { margin-left: auto; font-size: 12px; font-weight: 800; letter-spacing: .6px;
+  padding: 6px 12px; border-radius: 999px; }
+.modepill.train { background: rgba(169, 230, 59, .16); color: var(--accent); }
+.modepill.eval { background: rgba(62, 201, 242, .16); color: var(--cyan); }
+.modepill.pause { background: rgba(245, 181, 68, .16); color: var(--warn); }
 
-.tab { display: none; padding: 14px; }
+.kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 12px; }
+.kpi { padding: 9px 10px; border-radius: var(--r2); }
+.kpi span { font-size: 10px; letter-spacing: .3px; }
+.kpi b { font-size: 18px; margin-top: 3px; }
+
+.tab { display: none; padding: 14px 14px 4px; }
 .tab.on { display: block; }
-h3 { font-size: 12px; text-transform: uppercase; letter-spacing: 1.2px; color: var(--muted); margin: 18px 2px 8px; }
-h3:first-child { margin-top: 2px; }
+.sectitle { font-size: 11px; font-weight: 700; letter-spacing: 1.1px; text-transform: uppercase;
+  color: var(--dim); margin: 18px 2px 8px; }
+.sectitle:first-child { margin-top: 2px; }
 
+/* mod secenekleri */
 .modes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
-.modes button { border: 1px solid var(--line); background: var(--panel); color: var(--text); border-radius: 14px;
-  padding: 14px 4px; font: 700 15px system-ui; display: flex; flex-direction: column; align-items: center; gap: 4px; }
-.modes button .ic { font-size: 22px; }
-.modes button.on[data-m=train] { background: var(--accent); color: #0b1a03; border-color: transparent; }
-.modes button.on[data-m=eval] { background: var(--accent2); color: #03141d; border-color: transparent; }
-.modes button.on[data-m=pause] { background: var(--warn); color: #241600; border-color: transparent; }
+.modes button {
+  border: 1px solid var(--border); background: var(--surface); color: var(--text);
+  border-radius: var(--r2); padding: 14px 6px; font: 650 14px var(--font);
+  display: flex; flex-direction: column; align-items: center; gap: 7px;
+}
+.modes button svg { width: 22px; height: 22px; stroke: currentColor; fill: none; stroke-width: 1.8;
+  stroke-linecap: round; stroke-linejoin: round; opacity: .85; }
+.modes button.on[data-m=train] { background: rgba(169, 230, 59, .14); border-color: rgba(169, 230, 59, .45); color: var(--accent); }
+.modes button.on[data-m=eval] { background: rgba(62, 201, 242, .14); border-color: rgba(62, 201, 242, .45); color: var(--cyan); }
+.modes button.on[data-m=pause] { background: rgba(245, 181, 68, .14); border-color: rgba(245, 181, 68, .45); color: var(--warn); }
 
-.mtable { width: 100%; border-collapse: collapse; font: 12.5px ui-monospace, Menlo, monospace; }
-.mtable th { text-align: right; color: var(--muted); font-weight: 600; padding: 4px 8px;
-  border-bottom: 1px solid var(--line); font-size: 11px; text-transform: uppercase; letter-spacing: .6px; }
-.mtable th:first-child, .mtable td:first-child { text-align: left; }
-.mtable td { text-align: right; padding: 5px 8px; border-bottom: 1px dashed var(--line); }
-.mtable tr.off td { color: var(--muted); opacity: .5; }
-.mtable td.mn { color: var(--text); font-weight: 600; }
-.card { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 12px; margin-bottom: 10px; }
-.card h4 { margin: 0 0 6px; font-size: 14px; display: flex; justify-content: space-between; }
-.card h4 small { color: var(--muted); font-weight: 400; }
-canvas { width: 100%; height: 170px; display: block; }
-canvas.short { height: 110px; }
+/* beyin kartlari (telefonda tablo yerine kart) */
+.braincards { display: grid; gap: 10px; }
+.braincard { background: var(--surface-2); border: 1px solid var(--hair); border-radius: var(--r2); padding: 12px 13px; }
+.braincard.off { opacity: .5; }
+.braincard .bc-head { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+.braincard .bc-head b { font-size: 14.5px; }
+.braincard .bc-stats { display: flex; flex-wrap: wrap; gap: 4px 12px; font: 12px var(--mono); color: var(--muted); }
+.braincard .bc-acts { display: flex; gap: 6px; margin-top: 10px; }
+.braincard .bc-acts .btn { flex: 1; }
 
-.env { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 12px; margin-bottom: 8px; }
-.env-head { display: flex; align-items: center; gap: 8px; font-size: 15px; }
-.env-head .pill { margin-left: auto; }
-.env-level { color: var(--muted); font-size: 13px; margin: 2px 0 8px; }
-.pill { font-size: 12px; padding: 3px 9px; border-radius: 20px; font-weight: 700; }
-.pill.ok { background: rgba(139,244,74,.15); color: var(--accent); }
-.pill.info { background: rgba(60,199,255,.15); color: var(--accent2); }
-.pill.warn { background: rgba(255,181,71,.15); color: var(--warn); }
-.bar { height: 10px; background: var(--bg); border-radius: 5px; position: relative; overflow: hidden; }
-.bar i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 5px; }
-.bar .best { background: rgba(139,244,74,.25); }
-.bar .cur { background: var(--accent); }
-.env-stats { display: flex; flex-wrap: wrap; gap: 4px 14px; font: 13px ui-monospace, Menlo, monospace; color: var(--muted); margin-top: 8px; }
-.env-perf { display: flex; flex-wrap: wrap; gap: 3px 10px; font: 12px ui-monospace, Menlo, monospace; color: var(--muted); margin-top: 6px; padding-top: 6px; border-top: 1px dashed var(--line); }
-.env-perf .good { color: var(--accent); } .env-perf .mid { color: var(--warn); } .env-perf .bad { color: var(--danger); }
-.env-perf .tune { flex-basis: 100%; font-family: system-ui; font-size: 12px; }
-.empty { color: var(--muted); font-size: 14px; padding: 14px; border: 1px dashed var(--line); border-radius: 14px; }
+/* form: telefon dokunma alanlari */
+.group summary { padding: 15px 14px; font-size: 14.5px; }
+.gbody { padding: 2px 14px 10px; }
+.field { padding: 12px 0; }
+.field label { font-size: 15px; margin-bottom: 9px; }
+.help { font-size: 13px; }
+.numctl { flex-direction: column; align-items: stretch; gap: 10px; }
+.numctl input[type=range] { width: 100%; height: 30px; }
+.numwrap input { width: auto; flex: 1; text-align: center; font-size: 16px; }
+.step { width: 54px; height: 46px; border-radius: var(--r3); border: 1px solid var(--border);
+  background: var(--surface-3); color: var(--text); font-size: 22px; font-weight: 700; }
+.step:active { background: var(--accent); color: var(--accent-ink); }
+input[type=number], input[type=text], select { font-size: 16px; height: 46px; border-radius: var(--r3); }
+input.switch { width: 52px; height: 30px; }
+input.switch::after { width: 24px; height: 24px; }
+input.switch:checked::after { left: 24px; }
+.btn { padding: 12px 16px; font-size: 15px; border-radius: var(--r3); }
+.btn.small { padding: 9px 12px; font-size: 13px; }
 
-/* ayarlar: büyük dokunma alanları */
-.quick { display: grid; gap: 8px; }
-.group { border: 1px solid var(--line); border-radius: 14px; margin-bottom: 10px; background: var(--panel); overflow: hidden; }
-.group summary { padding: 15px 14px; font-weight: 700; display: flex; justify-content: space-between; list-style: none; }
-.group summary::-webkit-details-marker { display: none; }
-.group summary::after { content: "▾"; color: var(--muted); margin-left: 8px; }
-.group[open] summary::after { content: "▴"; }
-.group summary .count { margin-left: auto; color: var(--muted); font-weight: 400; font-size: 13px; }
-.group[open] summary { border-bottom: 1px solid var(--line); }
-.gbody { padding: 4px 14px 12px; }
-.field { padding: 12px 0; border-bottom: 1px solid var(--line); }
-.field:last-child { border-bottom: 0; }
-.field label { display: flex; justify-content: space-between; align-items: center; font-size: 15px; margin-bottom: 8px; gap: 8px; }
-.tag { font-size: 11px; color: var(--warn); border: 1px solid rgba(255,181,71,.4); border-radius: 6px; padding: 1px 6px; white-space: nowrap; }
-.help { color: var(--muted); font-size: 13px; margin-top: 6px; }
-.numctl { display: flex; flex-direction: column; gap: 10px; }
-.numctl input[type=range] { width: 100%; height: 28px; accent-color: var(--accent); }
-.numwrap { display: flex; gap: 8px; }
-.numwrap input { flex: 1; text-align: center; }
-.step { width: 52px; height: 44px; border-radius: 12px; border: 1px solid var(--line); background: var(--panel2); color: var(--text);
-  font-size: 24px; font-weight: 700; }
-.step:active { background: var(--accent); color: #0b1a03; }
-input[type=number], select, input[type=text] { background: var(--bg); color: var(--text); border: 1px solid var(--line);
-  border-radius: 12px; padding: 10px 12px; font: 16px ui-monospace, Menlo, monospace; height: 44px; }
-select { width: 100%; }
-input.switch { appearance: none; width: 54px; height: 32px; border-radius: 16px; background: var(--line); position: relative; flex: none; }
-input.switch::after { content: ""; position: absolute; top: 4px; left: 4px; width: 24px; height: 24px; border-radius: 50%;
-  background: var(--text); transition: left .15s; }
-input.switch:checked { background: var(--accent); }
-input.switch:checked::after { left: 26px; background: #0b1a03; }
-.field:has(input.switch) { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; }
-.field:has(input.switch) label { margin: 0; flex: 1; }
-.field:has(input.switch) .help { flex-basis: 100%; }
+canvas { height: 180px; }
+canvas.short { height: 130px; }
+#c-view { height: auto; aspect-ratio: 32 / 24; }
 
-.btn { background: var(--panel2); color: var(--text); border: 1px solid var(--line); border-radius: 12px; padding: 12px 16px;
-  font: 700 15px system-ui; }
-.btn.primary { background: var(--accent); color: #0b1a03; border-color: transparent; }
-.btn.danger { color: var(--danger); }
-.btn.ghost { background: transparent; width: 100%; }
-.btn.small { padding: 8px 14px; font-size: 14px; }
-.btn.block { width: 100%; }
-.saverow { display: flex; gap: 8px; margin-bottom: 10px; }
-.saverow input { flex: 1; min-width: 0; }
-.model { display: flex; justify-content: space-between; align-items: center; padding: 12px 0; border-bottom: 1px solid var(--line); }
-.model small { color: var(--muted); display: block; }
-#log { background: #0a0d12; border: 1px solid var(--line); border-radius: 14px; padding: 12px; margin: 0;
-  font: 12px/1.5 ui-monospace, Menlo, monospace; color: #b9c3d6; white-space: pre-wrap; max-height: 60vh; overflow-y: auto; }
-.restart-banner { display: none; background: rgba(255,181,71,.12); color: var(--warn); border: 1px solid rgba(255,181,71,.35);
-  padding: 10px 12px; border-radius: 12px; font-size: 14px; margin-bottom: 10px; }
-.restart-banner.show { display: block; }
-
-.vinfo { font: 13px ui-monospace, Menlo, monospace; color: var(--muted); margin-top: 8px; line-height: 1.7; }
-.vinfo b { color: var(--text); font-size: 16px; } .vinfo b.bas { color: var(--accent); }
-.pbar { display: inline-block; width: 70px; height: 8px; background: var(--bg); border-radius: 4px; vertical-align: middle; overflow: hidden; }
-.pbar i { display: block; height: 100%; background: var(--accent); }
-.vlegend { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 12px; color: var(--muted); margin-top: 6px; }
-.vlegend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: -1px; }
-nav { position: fixed; left: 0; right: 0; bottom: 0; height: calc(var(--tabh) + env(safe-area-inset-bottom));
-  padding-bottom: env(safe-area-inset-bottom); background: rgba(21,26,35,.97); border-top: 1px solid var(--line);
-  display: grid; grid-template-columns: repeat(4, 1fr); z-index: 6; }
-nav button { background: none; border: 0; color: var(--muted); font: 600 12px system-ui; display: flex; flex-direction: column;
-  align-items: center; justify-content: center; gap: 3px; }
-nav button .ic { font-size: 21px; filter: grayscale(1); opacity: .7; }
+nav {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 30;
+  height: calc(var(--tabh) + env(safe-area-inset-bottom));
+  padding-bottom: env(safe-area-inset-bottom);
+  display: grid; grid-template-columns: repeat(4, 1fr);
+  background: rgba(17, 23, 34, .95); backdrop-filter: blur(14px);
+  border-top: 1px solid var(--border);
+}
+nav button {
+  background: none; border: 0; color: var(--dim);
+  font: 600 11px var(--font);
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
+}
+nav button svg { width: 22px; height: 22px; stroke: currentColor; fill: none; stroke-width: 1.7;
+  stroke-linecap: round; stroke-linejoin: round; }
 nav button.on { color: var(--accent); }
-nav button.on .ic { filter: none; opacity: 1; }
-#toast { position: fixed; bottom: calc(var(--tabh) + 16px + env(safe-area-inset-bottom)); left: 50%; transform: translate(-50%, 20px);
-  opacity: 0; transition: .2s; background: var(--panel2); border: 1px solid var(--accent); padding: 10px 16px; border-radius: 12px;
-  pointer-events: none; font-size: 14px; white-space: nowrap; z-index: 9; }
-#toast.show { opacity: 1; transform: translate(-50%, 0); }
-#toast.bad { border-color: var(--danger); }
+nav button.on svg { filter: drop-shadow(0 0 6px rgba(169, 230, 59, .45)); }
+
+#toast { bottom: calc(var(--tabh) + 18px + env(safe-area-inset-bottom)); }
+#log { font-size: 12.5px; max-height: 55vh; }
 </style>
 </head>
 <body>
-<div class="top">
-  <div class="top-row">
-    <div class="cube"></div><h1>GD RL Bot</h1>
-    <span class="mode-pill" id="mode-pill">–</span>
+
+<header class="mtop">
+  <div class="mtop-row">
+    <span class="mark"></span>
+    <h1>GD RL Bot</h1>
+    <span class="dot" title="Trainer bağlantısı"></span>
+    <span class="modepill" id="mode-pill">–</span>
   </div>
   <div class="kpis">
     <div class="kpi"><b id="k-steps">–</b><span>adım</span></div>
@@ -162,71 +128,89 @@ nav button.on .ic { filter: none; opacity: 1; }
     <div class="kpi"><b id="k-avg">–</b><span>ort. %</span></div>
     <div class="kpi hl"><b id="k-best">–</b><span>rekor</span></div>
   </div>
-</div>
+</header>
 
 <!-- DURUM -->
 <section class="tab on" id="t-status">
-  <h3>Mod</h3>
+  <div class="sectitle">Çalışma modu</div>
   <div class="modes" id="modes">
-    <button data-m="train" onclick="setMode('train')"><span class="ic">🧠</span>Eğitim</button>
-    <button data-m="eval" onclick="setMode('eval')"><span class="ic">🏁</span>Test</button>
-    <button data-m="pause" onclick="setMode('pause')"><span class="ic">⏸️</span>Duraklat</button>
+    <button data-m="train" onclick="setMode('train')">
+      <svg viewBox="0 0 24 24"><path d="M12 3a4 4 0 0 0-4 4v1a3 3 0 0 0 0 6v1a4 4 0 0 0 8 0v-1a3 3 0 0 0 0-6V7a4 4 0 0 0-4-4z"/></svg>
+      Eğitim</button>
+    <button data-m="eval" onclick="setMode('eval')">
+      <svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>
+      Test</button>
+    <button data-m="pause" onclick="setMode('pause')">
+      <svg viewBox="0 0 24 24"><path d="M9 5v14M15 5v14"/></svg>
+      Duraklat</button>
   </div>
+
   <div class="card" style="margin-top:14px">
-    <h4>Canlı görüntü <select id="v-env" style="width:auto;height:30px;padding:2px 8px;font-size:13px;display:none"></select></h4>
-    <canvas id="c-view" style="height:auto;aspect-ratio:32/24"></canvas>
-    <div class="vinfo" id="v-info">–</div>
-    <div class="vlegend" id="v-legend"></div>
+    <header><h2>Canlı görüntü</h2><small id="v-note">botun gördüğü alan</small>
+      <select id="v-env" style="display:none;width:auto;padding:3px 8px;font-size:12px"></select></header>
+    <canvas id="c-view"></canvas>
+    <div class="vinfo" id="v-info" style="margin-top:10px">–</div>
+    <div class="legend" id="v-legend" style="margin-top:8px"></div>
   </div>
-  <h3>Bağlı oyunlar</h3>
+
+  <div class="sectitle">Bağlı oyunlar</div>
   <div id="envs"></div>
-  <div class="card">
-    <h4>Mod beyinleri <small>her mod kendi ağıyla</small></h4>
-    <div id="modes-table"></div>
-  </div>
-  <div class="card">
-    <h4>İlerleme % <small>ortalama 20</small></h4>
+
+  <div class="sectitle">Mod beyinleri</div>
+  <div id="modes-table"></div>
+
+  <div class="card" style="margin-top:14px">
+    <header><h2>İlerleme</h2><small>% · ortalama 20</small></header>
     <canvas id="c-pct-mini" class="short"></canvas>
   </div>
-  <h3>Hızlı ayarlar</h3>
+
+  <div class="sectitle">Hızlı ayarlar</div>
   <div class="quick" id="quick"></div>
 </section>
 
 <!-- GRAFİK -->
 <section class="tab" id="t-charts">
-  <div class="card"><h4>Bölüm sonu ilerleme % <small>nokta: tek bölüm</small></h4><canvas id="c-pct"></canvas></div>
-  <div class="card"><h4>Ölüm haritası <small id="lvl-name"></small></h4><canvas id="c-deaths" class="short"></canvas></div>
-  <div class="card"><h4>Bölüm getirisi</h4><canvas id="c-ret" class="short"></canvas></div>
-  <div class="card"><h4 id="u-title">Öğrenme</h4><div id="minis"></div></div>
-  <div class="card"><h4>Detay</h4><div class="env-stats" id="detail"></div></div>
+  <div class="card"><header><h2>Bölüm sonu ilerleme</h2><small>% · nokta: tek bölüm</small></header><canvas id="c-pct"></canvas></div>
+  <div class="card"><header><h2>Ölüm haritası</h2><small id="lvl-name"></small></header><canvas id="c-deaths" class="short"></canvas></div>
+  <div class="card"><header><h2>Bölüm getirisi</h2><small>ödül toplamı</small></header><canvas id="c-ret" class="short"></canvas></div>
+  <div class="card"><header><h2 id="u-title">Öğrenme</h2><small>metrikler</small></header><div id="minis"></div></div>
+  <div class="card"><header><h2>Özet</h2><small>trainer durumu</small></header><div class="env-stats" id="detail"></div></div>
 </section>
 
 <!-- AYARLAR -->
 <section class="tab" id="t-settings">
-  <div class="restart-banner" id="restart">Bazı ayarlar <b>Model → Yeni model</b> ile geçerli olacak.</div>
+  <div class="banner show" id="restart" style="display:none">Bazı ayarlar <b>Model → Yeni model</b> ile geçerli olacak.</div>
   <div id="settings"></div>
 </section>
 
 <!-- MODEL -->
 <section class="tab" id="t-model">
-  <h3>Kaydet</h3>
+  <div class="sectitle">Modeli kaydet</div>
   <div class="saverow">
     <input type="text" id="save-name" value="model" autocomplete="off">
     <button class="btn primary" onclick="saveModel(document.getElementById('save-name').value)">Kaydet</button>
   </div>
-  <h3>Kayıtlı modeller</h3>
+  <div class="sectitle">Kayıtlı modeller</div>
   <div id="models"></div>
-  <h3>Tehlikeli</h3>
-  <button class="btn danger block" onclick="newModel()">Yeni model oluştur (sıfırdan)</button>
-  <h3>Log</h3>
+  <div class="sectitle">Sıfırla</div>
+  <button class="btn danger block" onclick="newModel()">Yeni model oluştur</button>
+  <div class="sectitle">Log</div>
   <pre id="log"></pre>
 </section>
 
 <nav id="nav">
-  <button class="on" data-t="t-status"><span class="ic">🎮</span>Durum</button>
-  <button data-t="t-charts"><span class="ic">📈</span>Grafik</button>
-  <button data-t="t-settings"><span class="ic">⚙️</span>Ayarlar</button>
-  <button data-t="t-model"><span class="ic">💾</span>Model</button>
+  <button class="on" data-t="t-status">
+    <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M7 21h10M12 17v4"/></svg>
+    Durum</button>
+  <button data-t="t-charts">
+    <svg viewBox="0 0 24 24"><path d="M4 19V9M10 19V5M16 19v-7M22 19H2"/></svg>
+    Grafik</button>
+  <button data-t="t-settings">
+    <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M12 3v2.5M12 18.5V21M4.2 7.5l2.2 1.3M17.6 15.2l2.2 1.3M19.8 7.5l-2.2 1.3M6.4 15.2l-2.2 1.3"/></svg>
+    Ayarlar</button>
+  <button data-t="t-model">
+    <svg viewBox="0 0 24 24"><path d="M4 7c0-1.7 3.6-3 8-3s8 1.3 8 3-3.6 3-8 3-8-1.3-8-3z"/><path d="M4 7v10c0 1.7 3.6 3 8 3s8-1.3 8-3V7"/><path d="M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></svg>
+    Model</button>
 </nav>
 
 <script src="/static/common.js"></script>
@@ -252,9 +236,8 @@ function buildQuick(cfg) {
   for (const key of QUICK) {
     const s = SCHEMA.find((x) => x.key === key);
     if (!s) continue;
-    const card = el("div", { class: "group" });
-    const f = buildField({ ...s, help: null }, cfg, { steppers: true });
-    f.style.padding = "12px 14px";
+    const card = el("div", { class: "card", style: "margin-bottom:10px;padding:12px 14px" });
+    const f = buildField({ ...s, help: null }, cfg, { steppers: true, foldHelp: true });
     card.append(f);
     box.append(card);
   }
@@ -262,8 +245,8 @@ function buildQuick(cfg) {
 
 function render(st) {
   if (!built && SCHEMA.length) {
-    buildSettings($("settings"), st.cfg, { steppers: true, order: ["Oyun", "Ödül", "Müfredat", "PPO", "DQN", "Genel", "Ağ"] });
-    // hızlı ayarlar ayrı kopya: aynı anahtarın iki kontrolü olacağı için ana formdakini sonra senkronla
+    buildSettings($("settings"), st.cfg, { steppers: true, foldHelp: true,
+      order: ["Oyun", "Ödül", "Müfredat", "PPO", "DQN", "Genel", "Ağ"] });
     const mainInputs = { ...cfgInputs };
     buildQuick(st.cfg);
     const quickInputs = {};
@@ -275,17 +258,17 @@ function render(st) {
   }
   const t = st.totals;
   $("mode-pill").textContent = MODE_TXT[st.mode];
-  $("mode-pill").className = "mode-pill " + st.mode;
+  $("mode-pill").className = "modepill " + st.mode;
   $("k-steps").textContent = fmt.num(t.env_steps);
   $("k-eps").textContent = fmt.num(t.episodes);
   $("k-avg").textContent = t.avg_pct.toFixed(0);
   $("k-best").textContent = st.level ? st.level.best_pct.toFixed(1) : "–";
   document.querySelectorAll("#modes button").forEach((b) => b.classList.toggle("on", b.dataset.m === st.mode));
-  $("restart").classList.toggle("show", st.pending_restart.length > 0);
+  $("restart").style.display = st.pending_restart.length > 0 ? "block" : "none";
 
   if (tab === "t-status") {
     renderEnvs($("envs"), st.envs);
-    renderModeBrains($("modes-table"), st.modes);
+    renderModeBrains($("modes-table"), st.modes, { cards: true });
     drawLine($("c-pct-mini"), [{ data: st.charts.pct, color: css("--accent"), fill: true }], { min: 0, max: 100 });
   } else if (tab === "t-charts") {
     drawLine($("c-pct"), [
@@ -298,15 +281,16 @@ function render(st) {
     const keys = Object.keys(st.charts.upd);
     if (keys.join() !== miniKeys) {
       miniKeys = keys.join();
-      $("minis").innerHTML = keys.map((k) => `<div style="margin-top:6px"><small style="color:var(--muted)">${LABELS[k] || k}</small><canvas class="short" data-k="${k}"></canvas></div>`).join("");
+      $("minis").innerHTML = keys.map((k) => '<div style="margin-top:8px"><span style="display:block;font-size:11px;color:var(--muted)">' +
+        (LABELS[k] || k) + '</span><canvas class="short" data-k="' + k + '"></canvas></div>').join("");
     }
     $("u-title").textContent = "Öğrenme (" + st.algo.toUpperCase() + ")";
     const cols = [css("--accent"), css("--warn"), css("--accent2")];
     document.querySelectorAll("#minis canvas").forEach((cv, i) => drawLine(cv, [{ data: st.charts.upd[cv.dataset.k], color: cols[i % 3] }]));
     $("detail").innerHTML = "";
-    [["Model", st.model], ["Cihaz", st.device], ["Adım/s", t.sps.toFixed(0)], ["Güncelleme", fmt.num(t.updates)],
+    [["Model", st.model], ["Cihaz", st.device], ["Adım/sn", t.sps.toFixed(0)], ["Güncelleme", fmt.num(t.updates)],
      ["Ort. getiri", t.avg_ret], ["Süre", fmt.dur(t.uptime)], ...(t.eps != null ? [["ε", t.eps]] : [])]
-      .forEach(([k, v]) => $("detail").append(el("span", {}, `${k}: ${v}`)));
+      .forEach(([k, v]) => $("detail").append(el("span", {}, k + ": " + v)));
   } else if (tab === "t-model") {
     renderLogs($("log"), st.logs);
   }
